@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Siêu âm – Cánh xoắn Win Win</title>
+<style>
+  :root { --ink:#1b2430; --mut:#667085; --line:#e3e8ef; --bg:#f6f8fb; --pri:#1f4e8c; --ok:#1a7f4b; --warn:#b54708; --bad:#b42318; --plan:#7a5af8; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; color:var(--ink); background:var(--bg); }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:14px 24px; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; flex:1; min-width:220px; }
+  header h1 small { display:block; font-weight:400; color:var(--mut); font-size:12px; }
+  main { max-width:1280px; margin:0 auto; padding:20px 24px 60px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:18px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 14px; }
+  .card b { display:block; font-size:22px; margin-top:2px; }
+  .card span { color:var(--mut); font-size:12px; }
+  .card.plan b { color:var(--plan); }
+  .card.bad b { color:var(--bad); }
+  .bar { display:flex; gap:10px; margin-bottom:12px; flex-wrap:wrap; align-items:end; }
+  input, select, textarea { font:inherit; padding:8px 10px; border:1px solid #cfd6e0; border-radius:8px; background:#fff; width:100%; }
+  input:focus, textarea:focus { outline:2px solid #b6cdee; border-color:var(--pri); }
+  .bar > * { width:auto; }
+  .bar label { display:grid; gap:3px; font-size:12px; color:var(--mut); }
+  button { font:inherit; cursor:pointer; border:1px solid #cfd6e0; background:#fff; padding:7px 12px; border-radius:8px; }
+  button:hover { background:#f0f4f9; }
+  button.pri { background:var(--pri); color:#fff; border-color:var(--pri); }
+  button.pri:hover { background:#18407a; }
+  button.plan { background:var(--plan); color:#fff; border-color:var(--plan); }
+  button.plan:hover { background:#6244d8; }
+  button.sm { padding:4px 8px; font-size:12px; }
+  button.danger { color:var(--bad); }
+  .role { font-size:12px; padding:4px 10px; border-radius:12px; background:#eef1f6; color:var(--mut); }
+  .role.ed { background:#dcf5e7; color:var(--ok); }
+  body:not(.is-editor) .ed { display:none !important; }
+  .tbl { background:#fff; border:1px solid var(--line); border-radius:10px; overflow:auto; }
+  table { width:100%; border-collapse:collapse; min-width:1000px; }
+  th, td { padding:9px 12px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { background:#f0f4f9; font-size:12px; text-transform:uppercase; letter-spacing:.03em; color:var(--mut); }
+  th.plan { color:var(--plan); }
+  td.n, th.n { text-align:right; }
+  td.plan { color:var(--plan); font-weight:600; }
+  td.bad { color:var(--bad); }
+  tr:last-child td { border-bottom:0; }
+  .prog { display:flex; align-items:center; gap:8px; min-width:150px; }
+  .prog i { flex:1; height:8px; background:#e8edf4; border-radius:6px; overflow:hidden; display:block; }
+  .prog i s { display:block; height:100%; background:var(--pri); }
+  .prog.done i s { background:var(--ok); }
+  .prog.over i s { background:var(--warn); }
+  .tag { font-size:11px; padding:2px 7px; border-radius:10px; }
+  .tag.done { background:#dcf5e7; color:var(--ok); }
+  .tag.over { background:#feebd0; color:var(--warn); }
+  .tag.log { background:#dcf5e7; color:var(--ok); }
+  .tag.pl { background:#ece7fe; color:var(--plan); }
+  .empty { padding:36px; text-align:center; color:var(--mut); }
+  dialog { border:0; border-radius:12px; padding:0; width:min(440px,94vw); box-shadow:0 20px 60px rgba(0,0,0,.25); }
+  dialog::backdrop { background:rgba(20,30,45,.4); }
+  dialog form { padding:18px 20px; display:grid; gap:12px; }
+  dialog h2 { margin:0; font-size:16px; }
+  dialog .note { margin:0; font-size:12px; color:var(--mut); }
+  dialog label { display:grid; gap:4px; font-size:12px; color:var(--mut); }
+  .row { display:flex; gap:8px; justify-content:flex-end; margin-top:4px; }
+  .hist { max-height:300px; overflow:auto; border:1px solid var(--line); border-radius:8px; }
+  .hist table { min-width:0; }
+  #dEntry.plan .c-bad { display:none; }
+  .tabs { display:flex; gap:4px; margin-bottom:16px; border-bottom:1px solid var(--line); }
+  .tab { border:0; border-bottom:2px solid transparent; border-radius:0; background:none; padding:9px 16px; color:var(--mut); font-weight:600; }
+  .tab:hover { background:none; color:var(--ink); }
+  .tab.on { color:var(--pri); border-bottom-color:var(--pri); }
+  [hidden] { display:none !important; }
+  .chartwrap { --s1:#257de0; --s2:#f47230; --s3:#00b894; --grid:#e7e7e7; --axis:#c2c2c2; --tx:#191919; --tx2:#666666; --surf:#ffffff; }
+  .panel { background:var(--surf,#fff); border:1px solid var(--line); border-radius:10px; padding:14px 16px 10px; margin-bottom:16px; }
+  .panel h3 { margin:0 0 2px; font-size:14px; }
+  .panel .sub { margin:0 0 8px; font-size:12px; color:var(--mut); }
+  .chart { position:relative; width:100%; }
+  .chart svg { display:block; width:100%; overflow:visible; }
+  .chart svg text { font:11px system-ui,-apple-system,"Segoe UI",sans-serif; fill:var(--tx2); }
+  .chart svg text.val { fill:var(--tx); font-weight:600; }
+  .chart svg:focus-visible { outline:2px solid #b6cdee; outline-offset:2px; border-radius:6px; }
+  .legend { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--tx2); margin:4px 0 6px; }
+  .legend i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .tip { position:absolute; pointer-events:none; background:#fff; border:1px solid var(--line); border-radius:8px; box-shadow:0 6px 24px rgba(0,0,0,.14); padding:8px 10px; font-size:12px; min-width:150px; z-index:5; display:none; }
+  .tip .t { color:var(--tx2); margin-bottom:4px; }
+  .tip .r { display:flex; align-items:center; gap:8px; margin-top:2px; }
+  .tip .r s { display:inline-block; width:12px; height:0; border-top:3px solid; border-radius:2px; }
+  .tip .r b { margin-left:auto; padding-left:14px; font-size:13px; color:var(--tx); }
+  .tip .r span { color:var(--tx2); }
+  .chartwrap details { margin:0 0 16px; }
+  .chartwrap summary { cursor:pointer; color:var(--pri); font-weight:600; margin-bottom:8px; }
+  .chartwrap .tbl table { min-width:520px; }
+  .presets { display:flex; gap:6px; align-items:end; }
+  .chk { display:flex !important; grid-auto-flow:column; align-items:center; gap:6px !important; padding-bottom:9px; }
+  .chk input { width:auto; }
+  #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1b2430; color:#fff; padding:9px 16px; border-radius:8px; display:none; z-index:10; max-width:92vw; }
+  #toast.err { background:var(--bad); }
+  #cfg { background:#fff7e6; border:1px solid #f5d28a; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Theo dõi siêu âm <small>Cánh xoắn Win Win · đã siêu âm (các ngày trước) và dự kiến (ngày chưa làm)</small></h1>
+  <span class="role" id="role">Chế độ xem</span>
+  <button id="btnAdd" class="ed">+ Thêm PO</button>
+  <button id="btnDay">Nhật ký theo ngày</button>
+  <button id="btnCsv">Xuất CSV</button>
+  <button class="plan ed" id="btnPlan">Lập kế hoạch dự kiến</button>
+  <button class="pri ed" id="btnLog">Nhập kết quả đã siêu âm</button>
+  <button id="btnAuth">Đăng nhập để sửa</button>
+</header>
+
+<main>
+  <div class="tabs">
+    <button class="tab on" data-tab="table">Bảng theo dõi</button>
+    <button class="tab" data-tab="chart">Biểu đồ</button>
+  </div>
+  <div id="cfg">Chưa cấu hình địa chỉ Apps Script. Mở file <b>index.html</b>, sửa hằng số <code>API_URL</code> ở đầu phần script bằng link <i>Web app</i> (…/exec) của bạn.</div>
+
+<div id="viewTable">
+  <div class="cards">
+    <div class="card"><span>Số dòng PO</span><b id="sLines">0</b></div>
+    <div class="card"><span>Tổng SL đơn hàng</span><b id="sDon">0</b></div>
+    <div class="card"><span>Đã siêu âm (lũy kế)</span><b id="sDone">0</b></div>
+    <div class="card"><span>Còn lại chưa siêu âm</span><b id="sLeft">0</b></div>
+    <div class="card bad"><span>SL hỏng (lũy kế)</span><b id="sBad">0</b></div>
+    <div class="card bad"><span>Tỉ lệ hỏng chung</span><b id="sRate">–</b></div>
+    <div class="card plan"><span id="sPlanLbl">Dự kiến</span><b id="sPlan">0</b></div>
+  </div>
+
+  <div class="bar">
+    <label>Tìm kiếm<input type="search" id="q" placeholder="PO hoặc mã sản phẩm…" style="width:260px"></label>
+    <label>Trạng thái
+      <select id="fStatus">
+        <option value="">Tất cả</option>
+        <option value="open">Còn hàng chưa siêu âm</option>
+        <option value="done">Đã siêu âm đủ</option>
+        <option value="plan">Có dự kiến ngày đã chọn</option>
+        <option value="bad">Có hàng hỏng</option>
+      </select>
+    </label>
+    <label>Xem dự kiến của ngày<input type="date" id="planDate"></label>
+  </div>
+
+  <div class="tbl">
+    <table>
+      <thead><tr>
+        <th>PO</th><th>Mã sản phẩm</th><th class="n">SL đơn hàng</th><th class="n">Đã siêu âm</th>
+        <th class="n">Còn lại</th><th class="n">SL hỏng</th><th class="n">Tỉ lệ hỏng</th>
+        <th class="n plan" id="thPlan">Dự kiến</th><th>Tiến độ</th><th></th>
+      </tr></thead>
+      <tbody id="tb"></tbody>
+    </table>
+    <div class="empty" id="empty" style="display:none">Chưa có dữ liệu.</div>
+  </div>
+</div>
+
+<div id="viewChart" class="chartwrap" hidden>
+  <div class="bar">
+    <label>Xem theo
+      <select id="cGran">
+        <option value="day">Ngày</option><option value="week">Tuần</option>
+        <option value="month">Tháng</option><option value="year">Năm</option>
+      </select>
+    </label>
+    <label>Từ ngày<input type="date" id="cFrom"></label>
+    <label>Đến ngày<input type="date" id="cTo"></label>
+    <div class="presets">
+      <button class="sm" data-pre="7">7 ngày</button><button class="sm" data-pre="30">30 ngày</button>
+      <button class="sm" data-pre="90">90 ngày</button><button class="sm" data-pre="year">Năm nay</button>
+      <button class="sm" data-pre="all">Tất cả</button>
+    </div>
+    <label>PO<select id="cPO" style="max-width:170px"></select></label>
+    <label>Mã sản phẩm<select id="cMa" style="max-width:190px"></select></label>
+    <label class="chk"><input type="checkbox" id="cPlan"> Hiện dự kiến</label>
+  </div>
+
+  <div class="cards">
+    <div class="card"><span>Đã siêu âm trong kỳ</span><b id="cSl">0</b></div>
+    <div class="card bad"><span>SL hỏng trong kỳ</span><b id="cBad">0</b></div>
+    <div class="card bad"><span>Tỉ lệ hỏng trong kỳ</span><b id="cRate">–</b></div>
+    <div class="card plan"><span>Dự kiến trong kỳ</span><b id="cPl">–</b></div>
+  </div>
+
+  <div class="panel">
+    <h3>Số lượng siêu âm và số hỏng</h3>
+    <p class="sub" id="cSub1"></p>
+    <div class="legend" id="cLeg"></div>
+    <div class="chart" id="ch1"></div>
+  </div>
+  <div class="panel">
+    <h3>Tỉ lệ hỏng (%)</h3>
+    <p class="sub">SL hỏng ÷ SL đã siêu âm của từng mốc thời gian. Mốc không có siêu âm để trống.</p>
+    <div class="chart" id="ch2"></div>
+  </div>
+  <div class="panel">
+    <h3>Tỉ lệ hỏng theo mã sản phẩm</h3>
+    <p class="sub">Tối đa 10 mã có tỉ lệ hỏng cao nhất trong kỳ đã chọn (chỉ tính mã đã siêu âm).</p>
+    <div class="chart" id="ch3"></div>
+  </div>
+  <details>
+    <summary>Xem dạng bảng số liệu</summary>
+    <div class="tbl"><table>
+      <thead><tr><th>Mốc</th><th class="n">Đã siêu âm</th><th class="n">SL hỏng</th><th class="n">Tỉ lệ hỏng</th><th class="n plan">Dự kiến</th></tr></thead>
+      <tbody id="cTb"></tbody>
+    </table></div>
+  </details>
+</div>
+</main>
+
+<!-- Đăng nhập người sửa -->
+<dialog id="dAuth"><form method="dialog" id="fAuth">
+  <h2>Đăng nhập người sửa</h2>
+  <p class="note">Người xem không cần đăng nhập. Chỉ người sửa mới nhập, sửa và xóa được dữ liệu.</p>
+  <label>Tên<input id="auName" required autocomplete="username"></label>
+  <label>Mật khẩu<input id="auPw" type="password" required autocomplete="current-password"></label>
+  <div class="row"><button type="button" data-close>Hủy</button><button class="pri" type="submit">Đăng nhập</button></div>
+</form></dialog>
+
+<!-- Thêm / sửa PO -->
+<dialog id="dPO"><form method="dialog" id="fPO">
+  <h2 id="tPO">Thêm PO</h2>
+  <label>PO<input id="poNo" required autocomplete="off"></label>
+  <label>Mã sản phẩm<input id="poMa" required autocomplete="off"></label>
+  <label>Số lượng sản phẩm của đơn hàng (theo PO)<input id="poDon" type="number" min="0" step="1" required></label>
+  <label>Ghi chú<textarea id="poNote" rows="2"></textarea></label>
+  <div class="row"><button type="button" data-close>Hủy</button><button class="pri" type="submit">Lưu</button></div>
+</form></dialog>
+
+<!-- Nhập kết quả đã siêu âm / Lập kế hoạch dự kiến (dùng chung) -->
+<dialog id="dEntry" style="width:min(1000px,96vw)"><form method="dialog" id="fEntry">
+  <h2 id="enTitle"></h2>
+  <p class="note" id="enNote"></p>
+  <div style="display:flex;gap:12px;align-items:end;flex-wrap:wrap">
+    <label style="width:200px"><span id="enDateLbl"></span><input id="enDate" type="date" required></label>
+    <button type="button" id="enFill">Lấy từ kế hoạch ngày này</button>
+  </div>
+  <div class="hist" style="max-height:48vh"><table style="min-width:780px">
+    <thead><tr><th style="width:30%">PO / Mã sản phẩm</th><th>Tình trạng</th><th style="width:115px" id="enQtyHead">SL</th><th style="width:100px" class="c-bad">SL hỏng</th><th>Ghi chú</th><th></th></tr></thead>
+    <tbody id="enBody"></tbody>
+  </table></div>
+  <datalist id="dlOpts"></datalist>
+  <div class="row" style="justify-content:space-between">
+    <button type="button" id="enAdd">+ Thêm dòng</button>
+    <span><button type="button" data-close>Hủy</button> <button class="pri" type="submit" id="enSave">Lưu tất cả</button></span>
+  </div>
+</form></dialog>
+
+<!-- Lịch sử một dòng PO -->
+<dialog id="dHist" style="width:min(680px,96vw)"><form method="dialog">
+  <h2 id="tHist">Lịch sử</h2>
+  <div class="hist"><table><thead><tr><th>Ngày</th><th>Loại</th><th class="n">SL</th><th class="n">Hỏng</th><th>Ghi chú</th><th>Người nhập</th><th class="ed"></th></tr></thead><tbody id="hb"></tbody></table></div>
+  <div class="row"><button type="button" data-close>Đóng</button></div>
+</form></dialog>
+
+<!-- Nhật ký theo ngày -->
+<dialog id="dDay" style="width:min(760px,96vw)"><form method="dialog">
+  <h2>Nhật ký theo ngày</h2>
+  <label style="max-width:200px">Ngày<input id="dgDate" type="date"></label>
+  <div class="hist"><table style="min-width:0"><thead><tr><th>Loại</th><th>PO</th><th>Mã sản phẩm</th><th class="n">SL</th><th class="n">Hỏng</th><th>Ghi chú</th><th>Người nhập</th></tr></thead><tbody id="dgBody"></tbody></table></div>
+  <div class="row" style="justify-content:space-between"><b id="dgTotal"></b><button type="button" data-close>Đóng</button></div>
+</form></dialog>
+
+<div id="toast"></div>
+
+<script>
+// >>> DÁN LINK WEB APP (kết thúc bằng /exec) VÀO ĐÂY <<<
+const API_URL = 'https://script.google.com/macros/s/AKfycbzqNiAPcr_Wd7MOEZWuDrgcYZXdI-jig5YRMqVsYIAqezhoBD_UpGOJ-fIw4MtNgGRkAw/exec';
+
+let items = [], logs = [], plans = [], curId = null, mode = 'log', auth = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => Number(n).toLocaleString('vi-VN');
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const todayStr = () => ymd(new Date());
+const tomorrowStr = () => ymd(new Date(Date.now() + 864e5));
+const vdate = s => s ? s.split('-').reverse().join('/') : '';
+const rate = (bad, tot) => tot > 0 ? (Math.round(bad / tot * 1000) / 10).toLocaleString('vi-VN') + '%' : '–';
+const labelOf = i => `${i.po} / ${i.ma}`;
+const byLabel = s => items.find(i => labelOf(i) === s.trim());
+const infoOf = it => `Đơn ${fmt(it.slDon)} · đã siêu âm ${fmt(it.daKiem)} · còn ${fmt(Math.max(it.slDon - it.daKiem, 0))}`;
+
+function toast(msg, err) {
+  const t = $('toast'); t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block';
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 3600);
+}
+
+// ---------- Phân quyền (kiểm tra thật nằm ở server; giao diện chỉ ẩn/hiện nút) ----------
+function saveAuth() { try { auth ? sessionStorage.setItem('ua', JSON.stringify(auth)) : sessionStorage.removeItem('ua'); } catch (e) {} }
+function loadAuth() { try { return JSON.parse(sessionStorage.getItem('ua')); } catch (e) { return null; } }
+function applyRole() {
+  document.body.classList.toggle('is-editor', !!auth);
+  $('role').textContent = auth ? 'Người sửa: ' + auth.name : 'Chế độ xem';
+  $('role').className = 'role' + (auth ? ' ed' : '');
+  $('btnAuth').textContent = auth ? 'Đăng xuất' : 'Đăng nhập để sửa';
+}
+function logout(silent) { auth = null; saveAuth(); applyRole(); render(); if (!silent) toast('Đã đăng xuất'); }
+
+// ---------- Gọi server ----------
+async function call(action, data) {
+  if (!API_URL) { $('cfg').style.display = 'block'; throw new Error('Chưa cấu hình API_URL'); }
+  const res = action === 'list'
+    ? await fetch(API_URL)
+    : await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, data, auth }) }); // text/plain, tránh preflight CORS
+  const j = await res.json();
+  if (!j.ok) { const e = new Error(j.error || 'Lỗi không xác định'); e.code = j.code; throw e; }
+  items = j.items; logs = j.logs; plans = j.plans; render();
+  return j;
+}
+const run = (action, data, okMsg) => call(action, data).then(() => okMsg && toast(okMsg)).catch(e => {
+  if (e.code === 'AUTH') logout(true);
+  toast(e.message, true);
+});
+
+$('btnAuth').onclick = () => { if (auth) logout(); else { $('fAuth').reset(); $('dAuth').showModal(); $('auName').focus(); } };
+$('fAuth').onsubmit = async e => {
+  e.preventDefault();
+  const cand = { name: $('auName').value.trim(), pw: $('auPw').value };
+  const prev = auth; auth = cand;
+  try {
+    const j = await call('login', {});
+    auth = { name: j.name, pw: cand.pw }; saveAuth(); applyRole(); render();
+    $('dAuth').close(); toast('Xin chào ' + j.name);
+  } catch (err) { auth = prev; toast(err.message, true); }
+};
+
+// ---------- Bảng chính ----------
+function render() {
+  const pd = $('planDate').value, q = $('q').value.trim().toLowerCase(), st = $('fStatus').value;
+  const planBy = {};
+  plans.filter(p => p.ngay === pd).forEach(p => { planBy[p.poId] = (planBy[p.poId] || 0) + p.sl; });
+  const lbl = 'Dự kiến ' + vdate(pd);
+  $('thPlan').textContent = lbl; $('sPlanLbl').textContent = lbl;
+
+  const rows = items.filter(i => {
+    if (q && !(i.po.toLowerCase().includes(q) || i.ma.toLowerCase().includes(q))) return false;
+    const done = i.slDon > 0 && i.daKiem >= i.slDon;
+    return st === 'done' ? done : st === 'open' ? !done : st === 'plan' ? !!planBy[i.id] : st === 'bad' ? i.hong > 0 : true;
+  });
+  $('tb').innerHTML = rows.map(i => {
+    const left = Math.max(i.slDon - i.daKiem, 0), pct = i.slDon ? Math.round(i.daKiem / i.slDon * 100) : 0;
+    const cls = pct > 100 ? 'over' : pct === 100 ? 'done' : '';
+    const tag = pct > 100 ? '<span class="tag over">Vượt đơn</span>' : pct === 100 ? '<span class="tag done">Đủ</span>' : '';
+    const pl = planBy[i.id] || 0;
+    return `<tr>
+      <td><b>${esc(i.po)}</b></td><td>${esc(i.ma)}</td>
+      <td class="n">${fmt(i.slDon)}</td><td class="n">${fmt(i.daKiem)}</td><td class="n">${fmt(left)}</td>
+      <td class="n ${i.hong ? 'bad' : ''}">${fmt(i.hong)}</td><td class="n ${i.hong ? 'bad' : ''}">${rate(i.hong, i.daKiem)}</td>
+      <td class="n plan">${pl ? fmt(pl) : '–'}</td>
+      <td><div class="prog ${cls}"><i><s style="width:${Math.min(pct,100)}%"></s></i><span>${pct}%</span>${tag}</div></td>
+      <td style="text-align:right">
+        <button class="sm" data-act="hist" data-id="${esc(i.id)}">Lịch sử</button>
+        <button class="sm ed" data-act="edit" data-id="${esc(i.id)}">Sửa</button>
+        <button class="sm danger ed" data-act="del" data-id="${esc(i.id)}">Xóa</button>
+      </td></tr>`;
+  }).join('');
+  $('empty').style.display = rows.length ? 'none' : 'block';
+  $('empty').textContent = items.length ? 'Không có dòng nào khớp bộ lọc.' : (auth ? 'Chưa có dữ liệu. Bấm “+ Thêm PO” để bắt đầu.' : 'Chưa có dữ liệu.');
+
+  const done = items.reduce((a, i) => a + i.daKiem, 0), bad = items.reduce((a, i) => a + i.hong, 0);
+  $('sLines').textContent = fmt(items.length); $('sDon').textContent = fmt(items.reduce((a, i) => a + i.slDon, 0));
+  $('sDone').textContent = fmt(done);
+  $('sLeft').textContent = fmt(items.reduce((a, i) => a + Math.max(i.slDon - i.daKiem, 0), 0));
+  $('sBad').textContent = fmt(bad); $('sRate').textContent = rate(bad, done);
+  $('sPlan').textContent = fmt(Object.values(planBy).reduce((a, b) => a + b, 0));
+  if (curId && $('dHist').open) renderHist();
+  if ($('dDay').open) renderDay();
+  if (!$('viewChart').hidden) renderCharts();
+}
+
+function renderHist() {
+  const it = items.find(x => x.id === curId); if (!it) return;
+  $('tHist').textContent = `Lịch sử – PO ${it.po} / ${it.ma}  ·  tỉ lệ hỏng ${rate(it.hong, it.daKiem)}`;
+  const all = [
+    ...logs.filter(l => l.poId === curId).map(l => ({ ...l, t: 'log' })),
+    ...plans.filter(l => l.poId === curId).map(l => ({ ...l, t: 'pl' }))
+  ].sort((a, b) => b.ngay.localeCompare(a.ngay));
+  $('hb').innerHTML = all.length ? all.map(l => `<tr><td>${vdate(l.ngay)}</td>
+    <td>${l.t === 'log' ? '<span class="tag log">Đã siêu âm</span>' : '<span class="tag pl">Dự kiến</span>'}</td>
+    <td class="n">${fmt(l.sl)}</td><td class="n">${l.t === 'log' ? fmt(l.hong) : ''}</td><td>${esc(l.ghiChu)}</td><td>${esc(l.nguoi)}</td>
+    <td class="ed">${l.t === 'log' ? `<button type="button" class="sm danger" data-dl="${esc(l.id)}">Xóa</button>` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">Chưa có dữ liệu</td></tr>';
+}
+
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
+
+// ---------- PO ----------
+$('btnAdd').onclick = () => { curId = null; $('tPO').textContent = 'Thêm PO'; $('fPO').reset(); $('dPO').showModal(); $('poNo').focus(); };
+$('fPO').onsubmit = e => {
+  e.preventDefault();
+  run('savePO', { id: curId, po: $('poNo').value, ma: $('poMa').value, slDon: $('poDon').value, ghiChu: $('poNote').value }, 'Đã lưu PO');
+  $('dPO').close();
+};
+$('tb').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const it = items.find(x => x.id === b.dataset.id); if (!it) return;
+  curId = it.id;
+  if (b.dataset.act === 'edit') {
+    $('tPO').textContent = 'Sửa PO'; $('poNo').value = it.po; $('poMa').value = it.ma; $('poDon').value = it.slDon; $('poNote').value = it.ghiChu;
+    $('dPO').showModal();
+  } else if (b.dataset.act === 'hist') {
+    renderHist(); $('dHist').showModal();
+  } else if (b.dataset.act === 'del') {
+    if (confirm(`Xóa PO ${it.po} / ${it.ma} cùng toàn bộ lịch sử siêu âm và kế hoạch của dòng này?`)) run('deletePO', { id: it.id }, 'Đã xóa');
+  }
+};
+$('hb').onclick = e => {
+  const b = e.target.closest('[data-dl]'); if (!b) return;
+  if (confirm('Xóa lần siêu âm này?')) run('deleteLog', { id: b.dataset.dl }, 'Đã xóa');
+};
+
+// ---------- Form nhập dùng chung: kết quả đã siêu âm (log) / kế hoạch dự kiến (plan) ----------
+const enRow = (it, sl, note, bad) => `<tr><td><input list="dlOpts" class="dl-it" placeholder="Gõ PO hoặc mã sản phẩm…" value="${it ? esc(labelOf(it)) : ''}"></td>
+  <td class="dl-info" style="color:var(--mut);font-size:12px">${it ? infoOf(it) : ''}</td>
+  <td><input type="number" min="1" step="1" class="dl-qty" value="${sl || ''}"></td>
+  <td class="c-bad"><input type="number" min="0" step="1" class="dl-bad" value="${bad === undefined || bad === '' ? '' : bad}" placeholder="0"></td>
+  <td><input class="dl-note" value="${esc(note || '')}"></td>
+  <td><button type="button" class="sm danger dl-rm">✕</button></td></tr>`;
+
+function fillRows(list) {   // list: [{it, sl, note}]
+  $('enBody').innerHTML = list.map(r => enRow(r.it, r.sl, r.note)).join('') + enRow().repeat(Math.max(5 - list.length, 2));
+}
+function planRows(date) {
+  return plans.filter(p => p.ngay === date).map(p => ({ it: items.find(i => i.id === p.poId), sl: p.sl, note: p.ghiChu })).filter(r => r.it);
+}
+function openEntry(m) {
+  if (!auth) return toast('Cần đăng nhập người sửa', true);
+  if (!items.length) return toast('Hãy thêm PO trước', true);
+  mode = m;
+  const isLog = m === 'log';
+  $('dEntry').classList.toggle('plan', !isLog);
+  $('enTitle').textContent = isLog ? 'Nhập kết quả đã siêu âm' : 'Lập kế hoạch dự kiến siêu âm';
+  $('enNote').textContent = isLog
+    ? 'Kết quả đã siêu âm của một ngày, gồm nhiều PO và nhiều mã sản phẩm. Nhập SL đã siêu âm và SL hỏng; số liệu được cộng dồn vào lũy kế.'
+    : 'Số lượng dự kiến siêu âm cho ngày chưa làm (thường là ngày mai). Lưu lại sẽ thay thế toàn bộ kế hoạch đã có của ngày đó.';
+  $('enDateLbl').textContent = isLog ? 'Ngày đã siêu âm' : 'Ngày dự kiến siêu âm';
+  $('enQtyHead').textContent = isLog ? 'SL đã siêu âm' : 'SL dự kiến';
+  $('enFill').style.display = isLog ? '' : 'none';
+  $('enSave').textContent = isLog ? 'Lưu kết quả' : 'Lưu kế hoạch';
+  $('enDate').value = isLog ? todayStr() : ($('planDate').value || tomorrowStr());
+  $('dlOpts').innerHTML = items.map(i => `<option value="${esc(labelOf(i))}"></option>`).join('');
+  fillRows(isLog ? [] : planRows($('enDate').value));
+  $('dEntry').showModal();
+}
+$('btnLog').onclick = () => openEntry('log');
+$('btnPlan').onclick = () => openEntry('plan');
+$('enDate').onchange = () => { if (mode === 'plan') fillRows(planRows($('enDate').value)); };
+$('enFill').onclick = () => {
+  const rows = planRows($('enDate').value);
+  if (!rows.length) return toast('Ngày ' + vdate($('enDate').value) + ' chưa có kế hoạch', true);
+  fillRows(rows);
+};
+$('enAdd').onclick = () => $('enBody').insertAdjacentHTML('beforeend', enRow());
+$('enBody').oninput = e => {
+  if (!e.target.classList.contains('dl-it')) return;
+  const it = byLabel(e.target.value);
+  e.target.closest('tr').querySelector('.dl-info').textContent = it ? infoOf(it) : '';
+};
+$('enBody').onclick = e => { const b = e.target.closest('.dl-rm'); if (b) b.closest('tr').remove(); };
+
+$('fEntry').onsubmit = e => {
+  e.preventDefault();
+  const lines = [], sum = {}, ngay = $('enDate').value;
+  for (const tr of $('enBody').rows) {
+    const label = tr.querySelector('.dl-it').value, qty = Number(tr.querySelector('.dl-qty').value);
+    const bad = mode === 'log' ? Number(tr.querySelector('.dl-bad').value) || 0 : 0;
+    if (!label.trim() && !qty) continue;
+    const it = byLabel(label);
+    if (!it) return toast('Dòng “' + label + '” không khớp PO / mã sản phẩm nào', true);
+    if (!(qty > 0)) return toast('Nhập số lượng cho ' + labelOf(it), true);
+    if (bad < 0 || bad > qty) return toast('SL hỏng của ' + labelOf(it) + ' phải từ 0 đến ' + qty, true);
+    sum[it.id] = (sum[it.id] || 0) + qty;
+    lines.push({ poId: it.id, sl: qty, hong: bad, ghiChu: tr.querySelector('.dl-note').value });
+  }
+  const ids = Object.keys(sum).map(id => items.find(x => x.id === id));
+  // cảnh báo vượt: kết quả -> vượt SL đơn hàng; kế hoạch -> vượt phần còn lại chưa siêu âm
+  const over = ids.filter(it => it.slDon > 0 && (mode === 'log'
+    ? it.daKiem + sum[it.id] > it.slDon : sum[it.id] > Math.max(it.slDon - it.daKiem, 0)));
+  const msg = mode === 'log' ? 'vượt SL đơn hàng' : 'vượt phần còn lại chưa siêu âm';
+  if (over.length && !confirm('Các mã sau ' + msg + ':\n' + over.map(it => mode === 'log'
+      ? `- ${labelOf(it)}: ${it.daKiem + sum[it.id]} / ${it.slDon}`
+      : `- ${labelOf(it)}: dự kiến ${sum[it.id]}, còn lại ${Math.max(it.slDon - it.daKiem, 0)}`).join('\n') + '\nVẫn lưu?')) return;
+
+  if (mode === 'log') {
+    if (!lines.length) return toast('Chưa có dòng nào để lưu', true);
+    run('addLogs', { ngay, lines }, `Đã lưu ${lines.length} dòng kết quả siêu âm`);
+  } else {
+    if (!lines.length) {
+      if (!plans.some(p => p.ngay === ngay)) return toast('Chưa có dòng nào để lưu', true);
+      if (!confirm('Xóa toàn bộ kế hoạch ngày ' + vdate(ngay) + '?')) return;
+    }
+    $('planDate').value = ngay;
+    run('savePlan', { ngay, lines }, lines.length ? `Đã lưu kế hoạch ngày ${vdate(ngay)}` : 'Đã xóa kế hoạch');
+  }
+  $('dEntry').close();
+};
+
+// ---------- Nhật ký theo ngày ----------
+function renderDay() {
+  const d = $('dgDate').value;
+  const ls = [...logs.filter(l => l.ngay === d).map(l => ({ ...l, t: 'log' })), ...plans.filter(l => l.ngay === d).map(l => ({ ...l, t: 'pl' }))];
+  $('dgBody').innerHTML = ls.length ? ls.map(l => `<tr>
+    <td>${l.t === 'log' ? '<span class="tag log">Đã siêu âm</span>' : '<span class="tag pl">Dự kiến</span>'}</td>
+    <td>${esc(l.po)}</td><td>${esc(l.ma)}</td><td class="n">${fmt(l.sl)}</td><td class="n">${l.t === 'log' ? fmt(l.hong) : ''}</td>
+    <td>${esc(l.ghiChu)}</td><td>${esc(l.nguoi)}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">Không có dữ liệu ngày này</td></tr>';
+  const sumOf = (t, k) => ls.filter(l => l.t === t).reduce((a, l) => a + (l[k] || 0), 0);
+  const s = sumOf('log', 'sl'), h = sumOf('log', 'hong');
+  $('dgTotal').textContent = `Đã siêu âm: ${fmt(s)} · Hỏng: ${fmt(h)} (${rate(h, s)}) · Dự kiến: ${fmt(sumOf('pl', 'sl'))}`;
+}
+$('btnDay').onclick = () => { $('dgDate').value = todayStr(); renderDay(); $('dDay').showModal(); };
+$('dgDate').onchange = renderDay;
+
+// ---------- Khác ----------
+$('q').oninput = render; $('fStatus').onchange = render; $('planDate').onchange = render;
+
+$('btnCsv').onclick = () => {
+  const pd = $('planDate').value, planBy = {};
+  plans.filter(p => p.ngay === pd).forEach(p => { planBy[p.poId] = (planBy[p.poId] || 0) + p.sl; });
+  const head = ['PO', 'Mã sản phẩm', 'SL đơn hàng', 'SL đã siêu âm', 'Còn lại', 'SL hỏng', 'Tỉ lệ hỏng', 'Dự kiến ' + vdate(pd)];
+  const body = items.map(i => [i.po, i.ma, i.slDon, i.daKiem, Math.max(i.slDon - i.daKiem, 0), i.hong, rate(i.hong, i.daKiem), planBy[i.id] || 0]);
+  const csv = '﻿' + [head, ...body].map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'sieu-am-' + todayStr() + '.csv'; a.click();
+};
+
+// ---------- Tab & biểu đồ ----------
+document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === name));
+  $('viewTable').hidden = name !== 'table'; $('viewChart').hidden = name !== 'chart';
+  if (name === 'chart') {
+    if (!$('cFrom').value) setPreset('30');
+    renderCharts();
+  }
+}
+
+const parseD = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+function startOf(d, g) {
+  if (g === 'week') return addDays(d, -((d.getDay() + 6) % 7));   // thứ Hai đầu tuần
+  if (g === 'month') return new Date(d.getFullYear(), d.getMonth(), 1);
+  if (g === 'year') return new Date(d.getFullYear(), 0, 1);
+  return new Date(d);
+}
+function nextOf(d, g) {
+  if (g === 'week') return addDays(d, 7);
+  if (g === 'month') return new Date(d.getFullYear(), d.getMonth() + 1, 1);
+  if (g === 'year') return new Date(d.getFullYear() + 1, 0, 1);
+  return addDays(d, 1);
+}
+const p2 = n => String(n).padStart(2, '0');
+function axisLabel(key, g) {
+  const d = parseD(key);
+  return g === 'year' ? String(d.getFullYear()) : g === 'month' ? p2(d.getMonth() + 1) + '/' + d.getFullYear()
+    : p2(d.getDate()) + '/' + p2(d.getMonth() + 1);
+}
+function fullLabel(key, g) {
+  const d = parseD(key);
+  if (g === 'year') return 'Năm ' + d.getFullYear();
+  if (g === 'month') return 'Tháng ' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+  if (g === 'week') { const e = addDays(d, 6); return 'Tuần ' + p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' – ' + p2(e.getDate()) + '/' + p2(e.getMonth() + 1) + '/' + e.getFullYear(); }
+  return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + '/' + d.getFullYear();
+}
+function setPreset(p) {
+  const t = new Date(); let f;
+  if (p === 'all') {
+    const all = [...logs, ...plans].map(x => x.ngay).sort();
+    f = all.length ? parseD(all[0]) : t;
+  } else if (p === 'year') f = new Date(t.getFullYear(), 0, 1);
+  else f = addDays(t, -(Number(p) - 1));
+  $('cFrom').value = ymd(f); $('cTo').value = todayStr();
+}
+document.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { setPreset(b.dataset.pre); renderCharts(); });
+['cGran', 'cFrom', 'cTo', 'cPO', 'cMa', 'cPlan'].forEach(id => $(id).onchange = renderCharts);
+window.addEventListener('resize', () => { if (!$('viewChart').hidden) renderCharts(); });
+
+function fillSel(id, values, allLabel) {
+  const el = $(id), cur = el.value;
+  el.innerHTML = `<option value="">${allLabel}</option>` + values.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('');
+  el.value = values.includes(cur) ? cur : '';
+}
+
+function buildData() {
+  let g = $('cGran').value;
+  const from = $('cFrom').value, to = $('cTo').value;
+  fillSel('cPO', [...new Set(items.map(i => i.po))].sort(), 'Tất cả PO');
+  fillSel('cMa', [...new Set(items.map(i => i.ma))].sort(), 'Tất cả mã');
+  const fpo = $('cPO').value, fma = $('cMa').value;
+  const ok = x => x.ngay >= from && x.ngay <= to && (!fpo || x.po === fpo) && (!fma || x.ma === fma);
+  const L = logs.filter(ok), P = $('cPlan').checked ? plans.filter(ok) : [];
+
+  const make = gr => {
+    const keys = [];
+    if (from && to && from <= to) for (let d = startOf(parseD(from), gr); d <= parseD(to); d = nextOf(d, gr)) keys.push(ymd(d));
+    return keys;
+  };
+  let keys = make(g), note = '';
+  const order = ['day', 'week', 'month', 'year'];
+  while (keys.length > 180 && g !== 'year') {   // quá nhiều mốc -> gộp lên cấp lớn hơn
+    g = order[order.indexOf(g) + 1]; keys = make(g);
+    note = 'Khoảng thời gian dài nên đã gộp theo ' + { week: 'tuần', month: 'tháng', year: 'năm' }[g] + '. ';
+  }
+  $('cGran').value = g;
+  const idx = {}; keys.forEach((k, i) => idx[k] = i);
+  const B = keys.map(k => ({ key: k, sl: 0, hong: 0, pl: 0 }));
+  const at = x => idx[ymd(startOf(parseD(x.ngay), g))];
+  L.forEach(l => { const b = B[at(l)]; if (b) { b.sl += l.sl; b.hong += l.hong; } });
+  P.forEach(p => { const b = B[at(p)]; if (b) b.pl += p.sl; });
+
+  const byMa = {};
+  L.forEach(l => { const o = byMa[l.ma] || (byMa[l.ma] = { ma: l.ma, sl: 0, hong: 0 }); o.sl += l.sl; o.hong += l.hong; });
+  const mas = Object.values(byMa).filter(o => o.sl > 0).map(o => ({ ...o, rate: o.hong / o.sl * 100 }))
+    .sort((a, b) => b.rate - a.rate || b.sl - a.sl).slice(0, 10);
+  return { g, B, mas, note, showPlan: $('cPlan').checked, from, to };
+}
+
+function renderCharts() {
+  const D = buildData(), B = D.B;
+  const sl = B.reduce((a, b) => a + b.sl, 0), hong = B.reduce((a, b) => a + b.hong, 0), pl = B.reduce((a, b) => a + b.pl, 0);
+  $('cSl').textContent = fmt(sl); $('cBad').textContent = fmt(hong); $('cRate').textContent = rate(hong, sl);
+  $('cPl').textContent = D.showPlan ? fmt(pl) : '–';
+  const gname = { day: 'ngày', week: 'tuần', month: 'tháng', year: 'năm' }[D.g];
+  $('cSub1').textContent = D.note + `Tổng theo ${gname}, từ ${vdate(D.from)} đến ${vdate(D.to)}.`;
+
+  const ser = [{ name: 'Đã siêu âm', color: 'var(--s1)', vals: B.map(b => b.sl) }, { name: 'SL hỏng', color: 'var(--s2)', vals: B.map(b => b.hong) }];
+  if (D.showPlan) ser.push({ name: 'Dự kiến', color: 'var(--s3)', vals: B.map(b => b.pl) });
+  $('cLeg').innerHTML = ser.map(s => `<span><i style="background:${s.color}"></i>${esc(s.name)}</span>`).join('');
+
+  if (!B.length) { ['ch1', 'ch2', 'ch3'].forEach(id => $(id).innerHTML = '<div class="empty">Khoảng ngày không hợp lệ</div>'); $('cTb').innerHTML = ''; return; }
+  timeChart($('ch1'), D, { type: 'bars', series: ser, int: true, fmtY: v => fmt(v), fmtV: v => fmt(v), label: 'Biểu đồ cột số lượng siêu âm và hỏng' });
+  timeChart($('ch2'), D, {
+    type: 'line', int: false, fmtY: v => v.toLocaleString('vi-VN') + '%', fmtV: v => v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('vi-VN') + '%',
+    series: [{ name: 'Tỉ lệ hỏng', color: 'var(--s2)', vals: B.map(b => b.sl > 0 ? b.hong / b.sl * 100 : null) }], label: 'Biểu đồ đường tỉ lệ hỏng'
+  });
+  barsH($('ch3'), D.mas);
+  $('cTb').innerHTML = B.map(b => `<tr><td>${esc(fullLabel(b.key, D.g))}</td><td class="n">${fmt(b.sl)}</td><td class="n">${fmt(b.hong)}</td>
+    <td class="n">${rate(b.hong, b.sl)}</td><td class="n plan">${D.showPlan ? fmt(b.pl) : '–'}</td></tr>`).join('');
+}
+
+function niceScale(max, int) {
+  const raw = (max || 1) / 4, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  let step = (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+  if (int) step = Math.max(step, 1);
+  return { step, top: Math.max(Math.ceil(max / step - 1e-9), 1) * step };
+}
+const NS = 'http://www.w3.org/2000/svg';
+
+function showTip(el, html, px, py) {   // html: mảng {t} hoặc {color,name,val}; dùng textContent
+  let tip = el.querySelector('.tip');
+  if (!tip) { tip = document.createElement('div'); tip.className = 'tip'; el.appendChild(tip); }
+  tip.replaceChildren();
+  const t = document.createElement('div'); t.className = 't'; t.textContent = html.title; tip.appendChild(t);
+  html.rows.forEach(r => {
+    const d = document.createElement('div'); d.className = 'r';
+    if (r.color) { const s = document.createElement('s'); s.style.borderColor = r.color; d.appendChild(s); }
+    const n = document.createElement('span'); n.textContent = r.name; d.appendChild(n);
+    const v = document.createElement('b'); v.textContent = r.val; d.appendChild(v);
+    tip.appendChild(d);
+  });
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, W = el.clientWidth;
+  tip.style.left = Math.max(0, Math.min(px + 14 > W - w ? px - w - 14 : px + 14, W - w)) + 'px';
+  tip.style.top = Math.max(0, py) + 'px';
+}
+const hideTip = el => { const t = el.querySelector('.tip'); if (t) t.style.display = 'none'; };
+
+function timeChart(el, D, spec) {
+  const B = D.B, n = B.length;
+  const W = Math.max(el.clientWidth, 320), H = 270, m = { l: 52, r: 48, t: 16, b: 34 };
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const all = spec.series.flatMap(s => s.vals.filter(v => v != null));
+  const sc = niceScale(Math.max(0, ...all), spec.int);
+  const y = v => m.t + ph - v / sc.top * ph, slot = pw / n, x = i => m.l + slot * (i + 0.5);
+  let g = '';
+  for (let v = 0; v <= sc.top + 1e-9; v += sc.step) {
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? 'var(--axis)' : 'var(--grid)'}" stroke-width="1"/>
+          <text x="${m.l - 8}" y="${y(v) + 4}" text-anchor="end">${spec.fmtY(Math.round(v * 100) / 100)}</text>`;
+  }
+  const every = Math.ceil(n / Math.max(1, Math.floor(pw / 56)));
+  B.forEach((b, i) => { if (i % every === 0) g += `<text x="${x(i)}" y="${H - 12}" text-anchor="middle">${axisLabel(b.key, D.g)}</text>`; });
+
+  if (spec.type === 'bars') {
+    const k = spec.series.length, gap = 2;
+    const bw = Math.max(2, Math.min(24, (slot * 0.78 - (k - 1) * gap) / k)), gw = k * bw + (k - 1) * gap;
+    spec.series.forEach((s, si) => s.vals.forEach((v, i) => {
+      if (!(v > 0)) return;
+      const x0 = x(i) - gw / 2 + si * (bw + gap), y0 = y(0), yt = Math.min(y(v), y0 - 2), r = Math.min(4, bw / 2, y0 - yt);
+      g += `<path d="M${x0},${y0} V${yt + r} Q${x0},${yt} ${x0 + r},${yt} H${x0 + bw - r} Q${x0 + bw},${yt} ${x0 + bw},${yt + r} V${y0} Z" fill="${s.color}"/>`;
+    }));
+  } else {
+    spec.series.forEach(s => {
+      let d = '', pen = false, last = -1;
+      s.vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += (pen ? 'L' : 'M') + x(i) + ',' + y(v); pen = true; last = i; });
+      g += `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+      s.vals.forEach((v, i) => { if (v != null && (n <= 40 || i === last)) g += `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="${s.color}" stroke="var(--surf)" stroke-width="2"/>`; });
+      if (last >= 0) g += `<text class="val" x="${x(last) + 9}" y="${y(s.vals[last]) + 4}">${spec.fmtV(s.vals[last])}</text>`;
+    });
+  }
+  g += `<line class="xh" x1="0" x2="0" y1="${m.t}" y2="${m.t + ph}" stroke="var(--axis)" stroke-width="1" style="display:none"/>
+        <rect class="hit" x="${m.l}" y="${m.t}" width="${pw}" height="${ph}" fill="transparent"/>`;
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" tabindex="0" aria-label="${esc(spec.label)}">${g}</svg>`;
+
+  const svg = el.querySelector('svg'), xh = svg.querySelector('.xh');
+  let cur = -1;
+  const show = i => {
+    cur = Math.max(0, Math.min(n - 1, i));
+    xh.setAttribute('x1', x(cur)); xh.setAttribute('x2', x(cur)); xh.style.display = '';
+    showTip(el, {
+      title: fullLabel(B[cur].key, D.g),
+      rows: spec.series.map(s => ({ color: s.color, name: s.name, val: spec.fmtV(s.vals[cur]) }))
+    }, x(cur), m.t);
+  };
+  const off = () => { xh.style.display = 'none'; hideTip(el); cur = -1; };
+  svg.querySelector('.hit').addEventListener('pointermove', e => {
+    const r = svg.getBoundingClientRect(), px = (e.clientX - r.left) * (W / r.width);
+    show(Math.floor((px - m.l) / slot));
+  });
+  svg.querySelector('.hit').addEventListener('pointerleave', off);
+  svg.addEventListener('keydown', e => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); show(cur < 0 ? 0 : cur + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); show(cur < 0 ? n - 1 : cur - 1); }
+    else if (e.key === 'Escape') off();
+  });
+  svg.addEventListener('blur', off);
+}
+
+function barsH(el, rows) {
+  if (!rows.length) { el.innerHTML = '<div class="empty">Chưa có dữ liệu siêu âm trong kỳ đã chọn</div>'; return; }
+  const W = Math.max(el.clientWidth, 320), rh = 30, H = rows.length * rh + 8, lw = Math.min(170, W * 0.35), rp = 64;
+  const max = Math.max(...rows.map(r => r.rate)), sc = niceScale(max, false);
+  const x = v => lw + v / sc.top * (W - lw - rp);
+  let g = '';
+  for (let v = 0; v <= sc.top + 1e-9; v += sc.step) g += `<line x1="${x(v)}" x2="${x(v)}" y1="0" y2="${H - 4}" stroke="${v === 0 ? 'var(--axis)' : 'var(--grid)'}"/>`;
+  rows.forEach((r, i) => {
+    const yc = i * rh + rh / 2 + 2, x1 = Math.max(x(r.rate), lw + 2), rad = Math.min(4, (x1 - lw) / 2);
+    const label = r.ma.length > 24 ? r.ma.slice(0, 23) + '…' : r.ma;
+    g += `<text x="${lw - 10}" y="${yc + 4}" text-anchor="end">${esc(label)}</text>
+      <path d="M${lw},${yc - 8} H${x1 - rad} Q${x1},${yc - 8} ${x1},${yc - 8 + rad} V${yc + 8 - rad} Q${x1},${yc + 8} ${x1 - rad},${yc + 8} H${lw} Z" fill="var(--s2)"/>
+      <text class="val" x="${x1 + 8}" y="${yc + 4}">${(Math.round(r.rate * 10) / 10).toLocaleString('vi-VN')}%</text>
+      <rect class="hit" data-i="${i}" x="0" y="${yc - rh / 2}" width="${W}" height="${rh}" fill="transparent"/>`;
+  });
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" height="${H}" role="img" aria-label="Tỉ lệ hỏng theo mã sản phẩm">${g}</svg>`;
+  el.querySelectorAll('.hit').forEach(h => {
+    h.addEventListener('pointermove', e => {
+      const r = rows[h.dataset.i], b = el.getBoundingClientRect();
+      showTip(el, { title: r.ma, rows: [
+        { name: 'Đã siêu âm', val: fmt(r.sl) }, { name: 'SL hỏng', val: fmt(r.hong) }, { color: 'var(--s2)', name: 'Tỉ lệ hỏng', val: rate(r.hong, r.sl) }
+      ] }, e.clientX - b.left, e.clientY - b.top + 8);
+    });
+    h.addEventListener('pointerleave', () => hideTip(el));
+  });
+}
+
+// ---------- Khởi động ----------
+$('planDate').value = tomorrowStr();
+applyRole();
+if (!API_URL) { $('cfg').style.display = 'block'; }
+else {
+  const saved = loadAuth();
+  if (saved) {   // khôi phục phiên đăng nhập trong tab này; nếu sai thì quay về chế độ xem
+    auth = saved;
+    call('login', {}).then(j => { auth = { name: j.name, pw: saved.pw }; applyRole(); })
+      .catch(() => { logout(true); run('list'); });
+  } else run('list');
+}
+</script>
+</body>
+</html>
