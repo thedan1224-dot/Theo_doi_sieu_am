@@ -92,6 +92,35 @@
   .presets { display:flex; gap:6px; align-items:end; }
   .chk { display:flex !important; grid-auto-flow:column; align-items:center; gap:6px !important; padding-bottom:9px; }
   .chk input { width:auto; }
+  .prog i { display:flex; }
+  .prog i s.p { background:var(--plan); opacity:.55; }
+  .prog { min-width:130px; }
+  td small { color:var(--mut); }
+  .due-chip { font-size:11px; padding:2px 8px; border-radius:10px; background:#eef1f6; color:var(--mut); white-space:nowrap; }
+  .due-chip.over { background:#fde4e1; color:var(--bad); font-weight:600; }
+  .due-chip.due { background:#feebd0; color:var(--warn); font-weight:600; }
+  .tag.nop { background:#eef1f6; color:var(--mut); }
+  .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:12px; }
+  .tile { background:#fff; border:1px solid var(--line); border-left:5px solid #c2c8d2; border-radius:10px; padding:10px 12px; cursor:pointer; }
+  .tile:hover { box-shadow:0 4px 16px rgba(20,30,45,.09); }
+  .tile.over { border-left-color:var(--bad); }
+  .tile.due { border-left-color:var(--warn); }
+  .tile.planned { border-left-color:var(--plan); }
+  .tile.done { border-left-color:var(--ok); opacity:.7; }
+  .tile .th { display:flex; justify-content:space-between; gap:8px; align-items:center; }
+  .tile .th b { font-size:14px; }
+  .tile .tm { color:var(--mut); font-size:12px; margin-bottom:4px; overflow-wrap:anywhere; }
+  .tile .tbig { display:flex; align-items:baseline; gap:6px; }
+  .tile .tbig b { font-size:28px; line-height:1.1; }
+  .tile .tbig span { color:var(--mut); font-size:12px; }
+  .tbar { display:flex; height:8px; background:#e8edf4; border-radius:6px; overflow:hidden; margin:6px 0; }
+  .tbar s { display:block; height:100%; }
+  .tbar .d { background:var(--pri); }
+  .tbar .p { background:var(--plan); opacity:.55; }
+  .tile .tf { display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--mut); align-items:center; }
+  .tile .tf .pl { color:var(--plan); font-weight:600; }
+  .keys { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--mut); margin:0 0 12px; }
+  .keys i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
   #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1b2430; color:#fff; padding:9px 16px; border-radius:8px; display:none; z-index:10; max-width:92vw; }
   #toast.err { background:var(--bad); }
   #cfg { background:#fff7e6; border:1px solid #f5d28a; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:none; }
@@ -111,47 +140,75 @@
 
 <main>
   <div class="tabs">
-    <button class="tab on" data-tab="table">Bảng theo dõi</button>
+    <button class="tab on" data-tab="table">Đang kiểm tra</button>
+    <button class="tab" data-tab="plan">Sơ đồ còn lại</button>
     <button class="tab" data-tab="chart">Biểu đồ</button>
   </div>
   <div id="cfg">Chưa cấu hình địa chỉ Apps Script. Mở file <b>index.html</b>, sửa hằng số <code>API_URL</code> ở đầu phần script bằng link <i>Web app</i> (…/exec) của bạn.</div>
 
 <div id="viewTable">
   <div class="cards">
-    <div class="card"><span>Số dòng PO</span><b id="sLines">0</b></div>
-    <div class="card"><span>Tổng SL đơn hàng</span><b id="sDon">0</b></div>
-    <div class="card"><span>Đã siêu âm (lũy kế)</span><b id="sDone">0</b></div>
-    <div class="card"><span>Còn lại chưa siêu âm</span><b id="sLeft">0</b></div>
-    <div class="card bad"><span>SL hỏng (lũy kế)</span><b id="sBad">0</b></div>
-    <div class="card bad"><span>Tỉ lệ hỏng chung</span><b id="sRate">–</b></div>
+    <div class="card"><span>Mã còn phải siêu âm</span><b id="sLines">0</b></div>
+    <div class="card"><span>Tổng SL còn lại</span><b id="sLeft">0</b></div>
     <div class="card plan"><span id="sPlanLbl">Dự kiến</span><b id="sPlan">0</b></div>
+    <div class="card bad"><span>Tỉ lệ hỏng chung</span><b id="sRate">–</b></div>
   </div>
 
   <div class="bar">
-    <label>Tìm kiếm<input type="search" id="q" placeholder="PO hoặc mã sản phẩm…" style="width:260px"></label>
-    <label>Trạng thái
+    <label>Tìm kiếm<input type="search" id="q" placeholder="PO hoặc mã sản phẩm…" style="width:240px"></label>
+    <label>Hiển thị
       <select id="fStatus">
-        <option value="">Tất cả</option>
-        <option value="open">Còn hàng chưa siêu âm</option>
-        <option value="done">Đã siêu âm đủ</option>
+        <option value="open" selected>Chưa siêu âm xong</option>
+        <option value="unplanned">Chưa xếp lịch ngày đã chọn</option>
         <option value="plan">Có dự kiến ngày đã chọn</option>
         <option value="bad">Có hàng hỏng</option>
+        <option value="done">Đã siêu âm xong</option>
+        <option value="">Tất cả</option>
       </select>
     </label>
-    <label>Xem dự kiến của ngày<input type="date" id="planDate"></label>
+    <label>Ngày dự kiến<input type="date" id="planDate"></label>
   </div>
 
   <div class="tbl">
     <table>
       <thead><tr>
-        <th>PO</th><th>Mã sản phẩm</th><th class="n">SL đơn hàng</th><th class="n">Đã siêu âm</th>
-        <th class="n">Còn lại</th><th class="n">SL hỏng</th><th class="n">Tỉ lệ hỏng</th>
-        <th class="n plan" id="thPlan">Dự kiến</th><th>Tiến độ</th><th></th>
+        <th>PO</th><th>Mã sản phẩm</th><th class="n">Đơn</th><th class="n">Đã siêu âm</th>
+        <th class="n">Còn lại</th><th class="n plan" id="thPlan">Dự kiến</th><th>Hạn xuất</th>
+        <th>Tiến độ</th><th class="n">Hỏng</th><th></th>
       </tr></thead>
       <tbody id="tb"></tbody>
     </table>
     <div class="empty" id="empty" style="display:none">Chưa có dữ liệu.</div>
   </div>
+</div>
+
+<div id="viewPlan" hidden>
+  <div class="cards">
+    <div class="card"><span>Mã còn phải siêu âm</span><b id="pOpen">0</b></div>
+    <div class="card"><span>Tổng SL còn lại</span><b id="pLeft">0</b></div>
+    <div class="card bad"><span>Mã quá hạn xuất</span><b id="pOver">0</b></div>
+    <div class="card plan"><span id="pUnpLbl">Chưa xếp lịch</span><b id="pUnp">0</b></div>
+  </div>
+  <div class="bar">
+    <label>Tìm kiếm<input type="search" id="pQ" placeholder="PO hoặc mã sản phẩm…" style="width:240px"></label>
+    <label>Hiển thị
+      <select id="pFilter">
+        <option value="open" selected>Chưa siêu âm xong</option>
+        <option value="urgent">Quá hạn hoặc còn ≤ 3 ngày</option>
+        <option value="unplanned">Chưa xếp lịch ngày đã chọn</option>
+        <option value="planned">Đã xếp lịch ngày đã chọn</option>
+        <option value="all">Tất cả (gồm đã xong)</option>
+      </select>
+    </label>
+    <label>Ngày dự kiến<input type="date" id="pDate"></label>
+  </div>
+  <div class="keys">
+    <span><i style="background:var(--pri)"></i>Đã siêu âm</span>
+    <span><i style="background:var(--plan);opacity:.55"></i>Dự kiến ngày đã chọn</span>
+    <span><i style="background:#e8edf4;border:1px solid #cfd6e0"></i>Còn lại chưa xếp lịch</span>
+    <span>Viền đỏ: quá hạn xuất · cam: còn ≤ 3 ngày · tím: đã xếp lịch · xanh lá: xong. Bấm vào ô để xem lịch sử.</span>
+  </div>
+  <div class="tiles" id="tiles"></div>
 </div>
 
 <div id="viewChart" class="chartwrap" hidden>
@@ -222,6 +279,7 @@
   <label>PO<input id="poNo" required autocomplete="off"></label>
   <label>Mã sản phẩm<input id="poMa" required autocomplete="off"></label>
   <label>Số lượng sản phẩm của đơn hàng (theo PO)<input id="poDon" type="number" min="0" step="1" required></label>
+  <label>Ngày xuất hàng (không bắt buộc)<input id="poXuat" type="date"></label>
   <label>Ghi chú<textarea id="poNote" rows="2"></textarea></label>
   <div class="row"><button type="button" data-close>Hủy</button><button class="pri" type="submit">Lưu</button></div>
 </form></dialog>

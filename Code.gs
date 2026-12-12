@@ -23,7 +23,7 @@
 
 const TZ = 'Asia/Ho_Chi_Minh';
 const SHEET_PO = 'PO', SHEET_LOG = 'NhatKy', SHEET_PLAN = 'KeHoach';
-const HEAD_PO = ['ID', 'PO', 'Mã sản phẩm', 'SL đơn hàng', 'Ghi chú', 'Ngày tạo'];
+const HEAD_PO = ['ID', 'PO', 'Mã sản phẩm', 'SL đơn hàng', 'Ghi chú', 'Ngày tạo', 'Ngày xuất hàng'];
 const HEAD_LOG = ['ID', 'Ngày', 'ID dòng PO', 'PO', 'Mã sản phẩm', 'SL đã siêu âm', 'Ghi chú', 'SL hỏng', 'Người nhập'];
 const HEAD_PLAN = ['ID', 'Ngày KH', 'ID dòng PO', 'PO', 'Mã sản phẩm', 'SL dự kiến', 'Ghi chú', 'Người nhập'];
 
@@ -40,7 +40,7 @@ function getSheet_(name, head, textCols) {
   }
   return sh;
 }
-const shPO_ = () => getSheet_(SHEET_PO, HEAD_PO, [2, 3, 6]);
+const shPO_ = () => getSheet_(SHEET_PO, HEAD_PO, [2, 3, 6, 7]);
 const shLog_ = () => getSheet_(SHEET_LOG, HEAD_LOG, [2, 4, 5]);
 const shPlan_ = () => getSheet_(SHEET_PLAN, HEAD_PLAN, [2, 4, 5]);
 
@@ -103,7 +103,7 @@ function list_() {
   logs.forEach(l => { done[l.poId] = (done[l.poId] || 0) + l.sl; bad[l.poId] = (bad[l.poId] || 0) + l.hong; });
   const items = rows_(shPO_()).map(r => ({
     id: String(r[0]), po: String(r[1]), ma: String(r[2]), slDon: Number(r[3]) || 0,
-    ghiChu: String(r[4] || ''), ngayTao: dstr_(r[5]), daKiem: done[String(r[0])] || 0, hong: bad[String(r[0])] || 0
+    ghiChu: String(r[4] || ''), ngayTao: dstr_(r[5]), xuat: dstr_(r[6]), daKiem: done[String(r[0])] || 0, hong: bad[String(r[0])] || 0
   }));
   return { ok: true, items, logs, plans };
 }
@@ -128,6 +128,7 @@ function doPost(e) {
         const slDon = Number(d.slDon);
         if (!po || !ma) throw new Error('Thiếu PO hoặc mã sản phẩm');
         if (!(slDon >= 0)) throw new Error('Số lượng đơn hàng không hợp lệ');
+        const xuat = String(d.xuat || '').trim();
         const sh = shPO_();
         const dup = rows_(sh).some(r => String(r[1]) === po && String(r[2]) === ma && String(r[0]) !== String(d.id || ''));
         if (dup) throw new Error('PO + mã sản phẩm này đã tồn tại');
@@ -135,12 +136,13 @@ function doPost(e) {
           const row = findRow_(sh, d.id);
           if (row < 0) throw new Error('Không tìm thấy dòng PO');
           sh.getRange(row, 2, 1, 4).setValues([[po, ma, slDon, d.ghiChu || '']]);
+          sh.getRange(row, 7).setNumberFormat('@').setValue(xuat);
           [shLog_(), shPlan_()].forEach(s =>      // đồng bộ tên PO / mã trong nhật ký và kế hoạch
             rows_(s).forEach((r, i) => {
               if (String(r[2]) === String(d.id)) s.getRange(i + 2, 4, 1, 2).setValues([[po, ma]]);
             }));
         } else {
-          sh.appendRow([newId_(), po, ma, slDon, d.ghiChu || '', today_()]);
+          sh.appendRow([newId_(), po, ma, slDon, d.ghiChu || '', today_(), xuat]);
         }
         break;
       }
