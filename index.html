@@ -147,6 +147,7 @@
   <button id="btnCsv">Xuất CSV</button>
   <button class="plan ed" id="btnPlan">Lập kế hoạch dự kiến</button>
   <button class="pri ed" id="btnLog">Nhập kết quả đã siêu âm</button>
+  <button class="ed" id="btnUndo">↶ Hoàn lại dữ liệu</button>
   <button id="btnAuth">Đăng nhập để sửa</button>
 </header>
 
@@ -238,6 +239,7 @@
   <div class="rp">
     <h2>BÁO CÁO SIÊU ÂM – CÁNH XOẮN WIN WIN</h2>
     <p class="sub" id="rSub"></p>
+    <p class="sub rp-bar" id="rHint" style="color:#b45309"></p>
     <div class="cards">
       <div class="card"><span id="rcL1">Đã siêu âm</span><b id="rc1">0</b></div>
       <div class="card bad"><span>SL hỏng</span><b id="rc2">0</b></div>
@@ -357,6 +359,14 @@
   <div class="row"><button type="button" data-close>Đóng</button></div>
 </form></dialog>
 
+<!-- Hoàn lại dữ liệu -->
+<dialog id="dUndo" style="width:min(720px,96vw)"><form method="dialog">
+  <h2>Hoàn lại dữ liệu</h2>
+  <p class="sub" style="color:var(--mut);font-size:13px;margin:0 0 10px">Hoàn tác lần lượt từng thao tác, từ gần nhất trở về trước (nhập kết quả, lập kế hoạch, thêm/sửa/xóa PO, xóa kết quả). Hiển thị 30 thao tác gần nhất.</p>
+  <div class="hist"><table><thead><tr><th>Thời gian</th><th>Người sửa</th><th>Thao tác</th><th></th></tr></thead><tbody id="ub"></tbody></table></div>
+  <div class="row"><button type="button" data-close>Đóng</button></div>
+</form></dialog>
+
 <!-- Nhật ký theo ngày -->
 <dialog id="dDay" style="width:min(760px,96vw)"><form method="dialog">
   <h2>Nhật ký theo ngày</h2>
@@ -425,6 +435,12 @@ async function call(action, data) {
   });
   const hasPlan = new Set(plans.map(p => p.poId));
   items = items.filter(i => i.slDon > 0 || i.daKiem > 0 || hasPlan.has(i.id));   // dòng đã xong hẳn trước mốc ngày thì loại
+  if (!window.__rdInit) {   // lần tải đầu: chọn ngày gần nhất thực sự có dữ liệu
+    window.__rdInit = 1;
+    const t = todayStr(), ld = [...new Set(logs.map(l => l.ngay))].sort(), pd = [...new Set(plans.map(p => p.ngay))].sort();
+    const a = ld.filter(d => d < t).pop(), b = pd.find(d => d >= t);
+    if (a) $('rDone').value = a; if (b) $('rPlan').value = b;
+  }
   render();
   return j;
 }
@@ -958,6 +974,29 @@ function barsH(el, rows) {
   });
 }
 
+// ---------- Hoàn lại dữ liệu ----------
+let histList = [];
+function renderUndo() {
+  const first = histList.find(x => !x.undone);
+  $('ub').innerHTML = histList.length ? histList.map(x => `<tr style="${x.undone ? 'opacity:.45;text-decoration:line-through' : ''}">
+    <td>${esc(x.time)}</td><td>${esc(x.who)}</td><td><b>${esc(x.action)}</b><br><span style="color:var(--mut);font-size:12px">${esc(x.desc)}</span></td>
+    <td>${first && x.id === first.id ? `<button type="button" class="sm pri" data-undo="${esc(x.id)}">Hoàn tác</button>` : x.undone ? '<span style="font-size:12px">đã hoàn tác</span>' : ''}</td></tr>`).join('')
+    : '<tr><td colspan="4" class="empty">Chưa có thao tác nào được ghi lại</td></tr>';
+}
+async function loadUndo() {
+  try { const j = await call('history', {}); histList = j.history || []; renderUndo(); }
+  catch (e) { if (e.code === 'AUTH') { logout(true); $('dUndo').close(); } toast(e.message, true); }
+}
+$('btnUndo').onclick = () => { histList = []; renderUndo(); $('dUndo').showModal(); loadUndo(); };
+$('ub').onclick = async e => {
+  const t = e.target.closest('[data-undo]'); if (!t) return;
+  const x = histList.find(y => y.id === t.dataset.undo);
+  if (!confirm('Hoàn tác thao tác này?\n' + x.action + ': ' + x.desc)) return;
+  t.disabled = true;
+  try { const j = await call('undo', { id: x.id }); histList = j.history || []; renderUndo(); toast('Đã hoàn tác: ' + (j.undone || x.action)); }
+  catch (err) { if (err.code === 'AUTH') { logout(true); $('dUndo').close(); } toast(err.message, true); loadUndo(); }
+};
+
 // ---------- Báo cáo ngày ----------
 let rep = { done: [], plan: [] };
 const yesterdayStr = () => ymd(new Date(Date.now() - 864e5));
@@ -970,10 +1009,21 @@ function aggDay(arr, d) {
   });
   return Object.values(m).sort((a, b) => a.po.localeCompare(b.po, 'vi', { numeric: true }) || a.ma.localeCompare(b.ma, 'vi', { numeric: true }));
 }
+function reportHint(d1, d2) {
+  const ld = [...new Set(logs.map(l => l.ngay))].sort(), pd = [...new Set(plans.map(p => p.ngay))].sort();
+  const f = a => a.slice(-6).map(vdate).join(', ');
+  let t = '';
+  if (!logs.length) t += 'Phần mềm chưa nhận được dữ liệu "đã siêu âm" nào từ 01/12/2026. ';
+  else if (!ld.includes(d1)) t += `Ngày ${vdate(d1)} không có kết quả đã siêu âm. Các ngày có dữ liệu: ${f(ld)}. `;
+  if (!plans.length) t += 'Phần mềm chưa nhận được kế hoạch dự kiến nào. ';
+  else if (!pd.includes(d2)) t += `Ngày ${vdate(d2)} chưa có kế hoạch. Các ngày có kế hoạch: ${f(pd.filter(d => d >= d2).concat(pd).slice(0, 6).sort())}.`;
+  return t;
+}
 function renderReport() {
   const d1 = $('rDone').value, d2 = $('rPlan').value, byId = {};
   items.forEach(i => { byId[i.id] = i; });
   rep.done = aggDay(logs, d1); rep.plan = aggDay(plans, d2);
+  $('rHint').textContent = reportHint(d1, d2);
   const S = rep.done.reduce((a, r) => a + r.sl, 0), B = rep.done.reduce((a, r) => a + r.hong, 0), P = rep.plan.reduce((a, r) => a + r.sl, 0);
   $('rSub').textContent = `Đã siêu âm ngày ${vdate(d1)} · Dự kiến siêu âm ngày ${vdate(d2)} · Lập lúc ${new Date().toLocaleString('vi-VN')}`;
   $('rcL1').textContent = 'Đã siêu âm ' + vdate(d1); $('rc1').textContent = fmt(S);
