@@ -140,7 +140,7 @@
 </head>
 <body>
 <header>
-  <h1>Theo dõi siêu âm <small>Cánh xoắn Win Win · đã siêu âm (các ngày trước) và dự kiến (ngày chưa làm)</small></h1>
+  <h1>Theo dõi siêu âm <small>Cánh xoắn Win Win · đã siêu âm (các ngày trước) và dự kiến (kế hoạch của ngày làm việc, thường là hôm nay)</small></h1>
   <span class="role" id="role">Chế độ xem</span>
   <button id="btnAdd" class="ed">+ Thêm PO</button>
   <button id="btnDay">Nhật ký theo ngày</button>
@@ -231,8 +231,7 @@
   <div class="bar rp-bar">
     <label>Ngày đã siêu âm<input type="date" id="rDone"></label>
     <label>Ngày dự kiến siêu âm<input type="date" id="rPlan"></label>
-    <button id="rA">Hôm qua → hôm nay</button>
-    <button id="rB">Hôm nay → ngày mai</button>
+    <button id="rA">Đặt lại: hôm qua → hôm nay</button>
     <button id="rCopy">Sao chép để gửi (Zalo)</button>
     <button class="pri" id="rPrint">In báo cáo</button>
   </div>
@@ -648,12 +647,12 @@ function openEntry(m) {
   $('enTitle').textContent = isLog ? 'Nhập kết quả đã siêu âm' : 'Lập kế hoạch dự kiến siêu âm';
   $('enNote').textContent = isLog
     ? 'Kết quả đã siêu âm của một ngày, gồm nhiều PO và nhiều mã sản phẩm. Nhập SL đã siêu âm và SL hỏng; số liệu được cộng dồn vào lũy kế.'
-    : 'Số lượng dự kiến siêu âm cho ngày chưa làm (thường là ngày mai). Lưu lại sẽ thay thế toàn bộ kế hoạch đã có của ngày đó.';
+    : 'Số lượng dự kiến siêu âm trong ngày được chọn (thường là hôm nay). Lưu lại sẽ thay thế toàn bộ kế hoạch đã có của ngày đó.';
   $('enDateLbl').textContent = isLog ? 'Ngày đã siêu âm' : 'Ngày dự kiến siêu âm';
   $('enQtyHead').textContent = isLog ? 'SL đã siêu âm' : 'SL dự kiến';
   $('enFill').style.display = isLog ? '' : 'none';
   $('enSave').textContent = isLog ? 'Lưu kết quả' : 'Lưu kế hoạch';
-  $('enDate').value = isLog ? todayStr() : ($('planDate').value || tomorrowStr());
+  $('enDate').value = isLog ? todayStr() : ($('planDate').value || todayStr());
   $('dlOpts').innerHTML = items.map(i => `<option value="${esc(labelOf(i))}"></option>`).join('');
   fillRows(isLog ? [] : planRows($('enDate').value));
   $('dEntry').showModal();
@@ -1057,7 +1056,6 @@ function reportText() {
 }
 ['rDone', 'rPlan'].forEach(id => $(id).onchange = renderReport);
 $('rA').onclick = () => { $('rDone').value = yesterdayStr(); $('rPlan').value = todayStr(); renderReport(); };
-$('rB').onclick = () => { $('rDone').value = todayStr(); $('rPlan').value = tomorrowStr(); renderReport(); };
 $('rPrint').onclick = () => window.print();
 $('rCopy').onclick = async () => {
   const t = reportText();
@@ -1070,7 +1068,7 @@ $('rCopy').onclick = async () => {
 };
 
 // ---------- Khởi động ----------
-$('planDate').value = tomorrowStr();
+$('planDate').value = todayStr();
 $('rDone').value = yesterdayStr(); $('rPlan').value = todayStr();
 if (START_DATE) document.querySelector('header h1 small').textContent += ' · số liệu từ ' + vdate(START_DATE) + ' (SL đơn = phần còn phải siêu âm từ ngày này)';
 applyRole();
