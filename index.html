@@ -382,29 +382,55 @@ $('fAuth').onsubmit = async e => {
 };
 
 // ---------- Bảng chính ----------
+const leftOf = i => Math.max(i.slDon - i.daKiem, 0);
+function xuatOf(i) {   // ngày xuất hàng: ưu tiên cột riêng, nếu trống thì đọc từ ghi chú "Xuất hàng dd/mm/yyyy"
+  if (i.xuat) return i.xuat;
+  const m = /Xuất hàng (\d{2})\/(\d{2})\/(\d{4})/.exec(i.ghiChu || '');
+  return m ? `${m[3]}-${m[2]}-${m[1]}` : '';
+}
+function dueInfo(i) {
+  const x = xuatOf(i);
+  if (!x) return { x: '', diff: null, cls: '', txt: '' };
+  const diff = Math.round((new Date(x + 'T00:00:00') - new Date(todayStr() + 'T00:00:00')) / 864e5);
+  const d = x.slice(8) + '/' + x.slice(5, 7);
+  if (leftOf(i) === 0) return { x, diff, cls: '', txt: d };
+  if (diff < 0) return { x, diff, cls: 'over', txt: `${d} · quá ${-diff} ngày` };
+  if (diff === 0) return { x, diff, cls: 'due', txt: `${d} · hôm nay` };
+  return { x, diff, cls: diff <= 3 ? 'due' : '', txt: `${d} · còn ${diff} ngày` };
+}
+const chipOf = du => du.txt ? `<span class="due-chip ${du.cls}">${du.txt}</span>` : '<span style="color:var(--mut)">–</span>';
+const byDue = (a, b) => (xuatOf(a) || '9999').localeCompare(xuatOf(b) || '9999');
+function planMap() {
+  const m = {};
+  plans.filter(p => p.ngay === $('planDate').value).forEach(p => { m[p.poId] = (m[p.poId] || 0) + p.sl; });
+  return m;
+}
+
 function render() {
   const pd = $('planDate').value, q = $('q').value.trim().toLowerCase(), st = $('fStatus').value;
-  const planBy = {};
-  plans.filter(p => p.ngay === pd).forEach(p => { planBy[p.poId] = (planBy[p.poId] || 0) + p.sl; });
+  const planBy = planMap();
+  $('pDate').value = pd;
   const lbl = 'Dự kiến ' + vdate(pd);
   $('thPlan').textContent = lbl; $('sPlanLbl').textContent = lbl;
 
   const rows = items.filter(i => {
     if (q && !(i.po.toLowerCase().includes(q) || i.ma.toLowerCase().includes(q))) return false;
-    const done = i.slDon > 0 && i.daKiem >= i.slDon;
-    return st === 'done' ? done : st === 'open' ? !done : st === 'plan' ? !!planBy[i.id] : st === 'bad' ? i.hong > 0 : true;
-  });
+    const left = leftOf(i);
+    return st === 'open' ? left > 0 : st === 'done' ? left === 0 : st === 'unplanned' ? left > 0 && !planBy[i.id]
+      : st === 'plan' ? !!planBy[i.id] : st === 'bad' ? i.hong > 0 : true;
+  }).sort(byDue);
   $('tb').innerHTML = rows.map(i => {
-    const left = Math.max(i.slDon - i.daKiem, 0), pct = i.slDon ? Math.round(i.daKiem / i.slDon * 100) : 0;
+    const left = leftOf(i), pct = i.slDon ? Math.round(i.daKiem / i.slDon * 100) : 0;
     const cls = pct > 100 ? 'over' : pct === 100 ? 'done' : '';
     const tag = pct > 100 ? '<span class="tag over">Vượt đơn</span>' : pct === 100 ? '<span class="tag done">Đủ</span>' : '';
-    const pl = planBy[i.id] || 0;
+    const pl = planBy[i.id] || 0, dp = i.slDon ? Math.min(pl, left) / i.slDon * 100 : 0;
     return `<tr>
       <td><b>${esc(i.po)}</b></td><td>${esc(i.ma)}</td>
-      <td class="n">${fmt(i.slDon)}</td><td class="n">${fmt(i.daKiem)}</td><td class="n">${fmt(left)}</td>
-      <td class="n ${i.hong ? 'bad' : ''}">${fmt(i.hong)}</td><td class="n ${i.hong ? 'bad' : ''}">${rate(i.hong, i.daKiem)}</td>
+      <td class="n">${fmt(i.slDon)}</td><td class="n">${fmt(i.daKiem)}</td><td class="n"><b>${fmt(left)}</b></td>
       <td class="n plan">${pl ? fmt(pl) : '–'}</td>
-      <td><div class="prog ${cls}"><i><s style="width:${Math.min(pct,100)}%"></s></i><span>${pct}%</span>${tag}</div></td>
+      <td>${chipOf(dueInfo(i))}</td>
+      <td><div class="prog ${cls}"><i><s style="width:${Math.min(pct, 100)}%"></s><s class="p" style="width:${dp}%"></s></i><span>${pct}%</span>${tag}</div></td>
+      <td class="n ${i.hong ? 'bad' : ''}">${i.hong ? rate(i.hong, i.daKiem) + ' <small>(' + fmt(i.hong) + ')</small>' : '–'}</td>
       <td style="text-align:right">
         <button class="sm" data-act="hist" data-id="${esc(i.id)}">Lịch sử</button>
         <button class="sm ed" data-act="edit" data-id="${esc(i.id)}">Sửa</button>
@@ -412,18 +438,54 @@ function render() {
       </td></tr>`;
   }).join('');
   $('empty').style.display = rows.length ? 'none' : 'block';
-  $('empty').textContent = items.length ? 'Không có dòng nào khớp bộ lọc.' : (auth ? 'Chưa có dữ liệu. Bấm “+ Thêm PO” để bắt đầu.' : 'Chưa có dữ liệu.');
+  $('empty').textContent = items.length ? (st === 'open' ? 'Không còn mã nào chưa siêu âm xong.' : 'Không có dòng nào khớp bộ lọc.')
+    : (auth ? 'Chưa có dữ liệu. Bấm “+ Thêm PO” để bắt đầu.' : 'Chưa có dữ liệu.');
 
   const done = items.reduce((a, i) => a + i.daKiem, 0), bad = items.reduce((a, i) => a + i.hong, 0);
-  $('sLines').textContent = fmt(items.length); $('sDon').textContent = fmt(items.reduce((a, i) => a + i.slDon, 0));
-  $('sDone').textContent = fmt(done);
-  $('sLeft').textContent = fmt(items.reduce((a, i) => a + Math.max(i.slDon - i.daKiem, 0), 0));
-  $('sBad').textContent = fmt(bad); $('sRate').textContent = rate(bad, done);
+  $('sLines').textContent = fmt(items.filter(i => leftOf(i) > 0).length);
+  $('sLeft').textContent = fmt(items.reduce((a, i) => a + leftOf(i), 0));
+  $('sRate').textContent = rate(bad, done);
   $('sPlan').textContent = fmt(Object.values(planBy).reduce((a, b) => a + b, 0));
   if (curId && $('dHist').open) renderHist();
   if ($('dDay').open) renderDay();
+  if (!$('viewPlan').hidden) renderPlanView();
   if (!$('viewChart').hidden) renderCharts();
 }
+
+// ---------- Sơ đồ còn lại (để lập kế hoạch) ----------
+function renderPlanView() {
+  const planBy = planMap(), pd = $('planDate').value, q = $('pQ').value.trim().toLowerCase(), f = $('pFilter').value;
+  const open = items.filter(i => leftOf(i) > 0);
+  $('pOpen').textContent = fmt(open.length);
+  $('pLeft').textContent = fmt(open.reduce((a, i) => a + leftOf(i), 0));
+  $('pOver').textContent = fmt(open.filter(i => { const d = dueInfo(i); return d.diff !== null && d.diff < 0; }).length);
+  $('pUnp').textContent = fmt(open.filter(i => !planBy[i.id]).length);
+  $('pUnpLbl').textContent = 'Chưa xếp lịch ngày ' + vdate(pd);
+
+  const list = items.filter(i => {
+    if (q && !(i.po.toLowerCase().includes(q) || i.ma.toLowerCase().includes(q))) return false;
+    const left = leftOf(i), d = dueInfo(i);
+    return f === 'open' ? left > 0 : f === 'urgent' ? left > 0 && d.diff !== null && d.diff <= 3
+      : f === 'unplanned' ? left > 0 && !planBy[i.id] : f === 'planned' ? left > 0 && !!planBy[i.id] : true;
+  }).sort(byDue);
+  $('tiles').innerHTML = list.map(i => {
+    const left = leftOf(i), pl = planBy[i.id] || 0, du = dueInfo(i);
+    const dPct = i.slDon ? Math.min(i.daKiem / i.slDon * 100, 100) : 0, pPct = i.slDon ? Math.min(pl, left) / i.slDon * 100 : 0;
+    const st = left === 0 ? 'done' : du.cls === 'over' ? 'over' : du.cls === 'due' ? 'due' : pl ? 'planned' : '';
+    return `<div class="tile ${st}" data-id="${esc(i.id)}" title="${esc(i.po + ' / ' + i.ma)}">
+      <div class="th"><b>${esc(i.po)}</b>${du.txt ? `<span class="due-chip ${du.cls}">${du.txt}</span>` : ''}</div>
+      <div class="tm">${esc(i.ma)}</div>
+      <div class="tbig"><b>${fmt(left)}</b><span>còn lại / ${fmt(i.slDon)}</span></div>
+      <div class="tbar"><s class="d" style="width:${dPct}%"></s><s class="p" style="width:${pPct}%"></s></div>
+      <div class="tf"><span>Đã ${fmt(i.daKiem)}</span>
+        ${left === 0 ? '<span class="tag done">Xong</span>' : pl ? `<span class="pl">Dự kiến ${fmt(pl)}</span>` : '<span class="tag nop">Chưa xếp lịch</span>'}</div>
+    </div>`;
+  }).join('') || '<div class="empty" style="grid-column:1/-1">Không có mã nào khớp bộ lọc.</div>';
+}
+$('tiles').onclick = e => {
+  const t = e.target.closest('.tile'); if (!t) return;
+  curId = t.dataset.id; renderHist(); $('dHist').showModal();
+};
 
 function renderHist() {
   const it = items.find(x => x.id === curId); if (!it) return;
@@ -445,7 +507,7 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.close
 $('btnAdd').onclick = () => { curId = null; $('tPO').textContent = 'Thêm PO'; $('fPO').reset(); $('dPO').showModal(); $('poNo').focus(); };
 $('fPO').onsubmit = e => {
   e.preventDefault();
-  run('savePO', { id: curId, po: $('poNo').value, ma: $('poMa').value, slDon: $('poDon').value, ghiChu: $('poNote').value }, 'Đã lưu PO');
+  run('savePO', { id: curId, po: $('poNo').value, ma: $('poMa').value, slDon: $('poDon').value, xuat: $('poXuat').value, ghiChu: $('poNote').value }, 'Đã lưu PO');
   $('dPO').close();
 };
 $('tb').onclick = e => {
@@ -453,7 +515,7 @@ $('tb').onclick = e => {
   const it = items.find(x => x.id === b.dataset.id); if (!it) return;
   curId = it.id;
   if (b.dataset.act === 'edit') {
-    $('tPO').textContent = 'Sửa PO'; $('poNo').value = it.po; $('poMa').value = it.ma; $('poDon').value = it.slDon; $('poNote').value = it.ghiChu;
+    $('tPO').textContent = 'Sửa PO'; $('poNo').value = it.po; $('poMa').value = it.ma; $('poDon').value = it.slDon; $('poXuat').value = xuatOf(it); $('poNote').value = it.ghiChu;
     $('dPO').showModal();
   } else if (b.dataset.act === 'hist') {
     renderHist(); $('dHist').showModal();
@@ -570,12 +632,14 @@ $('dgDate').onchange = renderDay;
 
 // ---------- Khác ----------
 $('q').oninput = render; $('fStatus').onchange = render; $('planDate').onchange = render;
+$('pQ').oninput = renderPlanView; $('pFilter').onchange = renderPlanView;
+$('pDate').onchange = () => { $('planDate').value = $('pDate').value; render(); };
 
 $('btnCsv').onclick = () => {
   const pd = $('planDate').value, planBy = {};
   plans.filter(p => p.ngay === pd).forEach(p => { planBy[p.poId] = (planBy[p.poId] || 0) + p.sl; });
-  const head = ['PO', 'Mã sản phẩm', 'SL đơn hàng', 'SL đã siêu âm', 'Còn lại', 'SL hỏng', 'Tỉ lệ hỏng', 'Dự kiến ' + vdate(pd)];
-  const body = items.map(i => [i.po, i.ma, i.slDon, i.daKiem, Math.max(i.slDon - i.daKiem, 0), i.hong, rate(i.hong, i.daKiem), planBy[i.id] || 0]);
+  const head = ['PO', 'Mã sản phẩm', 'SL đơn hàng', 'SL đã siêu âm', 'Còn lại', 'SL hỏng', 'Tỉ lệ hỏng', 'Dự kiến ' + vdate(pd), 'Hạn xuất'];
+  const body = items.map(i => [i.po, i.ma, i.slDon, i.daKiem, leftOf(i), i.hong, rate(i.hong, i.daKiem), planBy[i.id] || 0, vdate(xuatOf(i))]);
   const csv = '﻿' + [head, ...body].map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
@@ -586,7 +650,8 @@ $('btnCsv').onclick = () => {
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function showTab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === name));
-  $('viewTable').hidden = name !== 'table'; $('viewChart').hidden = name !== 'chart';
+  $('viewTable').hidden = name !== 'table'; $('viewPlan').hidden = name !== 'plan'; $('viewChart').hidden = name !== 'chart';
+  if (name === 'plan') renderPlanView();
   if (name === 'chart') {
     if (!$('cFrom').value) setPreset('30');
     renderCharts();
