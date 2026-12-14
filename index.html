@@ -96,6 +96,7 @@
   .prog i s.p { background:var(--plan); opacity:.55; }
   .prog { min-width:130px; }
   td small { color:var(--mut); }
+  tfoot td { font-weight:700; background:#f0f4f9; border-top:2px solid var(--line); border-bottom:0; }
   .due-chip { font-size:11px; padding:2px 8px; border-radius:10px; background:#eef1f6; color:var(--mut); white-space:nowrap; }
   .due-chip.over { background:#fde4e1; color:var(--bad); font-weight:600; }
   .due-chip.due { background:#feebd0; color:var(--warn); font-weight:600; }
@@ -151,6 +152,7 @@
     <div class="card"><span>Mã còn phải siêu âm</span><b id="sLines">0</b></div>
     <div class="card"><span>Tổng SL còn lại</span><b id="sLeft">0</b></div>
     <div class="card plan"><span id="sPlanLbl">Dự kiến</span><b id="sPlan">0</b></div>
+    <div class="card"><span id="sSinceLbl">Đã siêu âm</span><b id="sSince">0</b></div>
     <div class="card bad"><span>Tỉ lệ hỏng chung</span><b id="sRate">–</b></div>
   </div>
 
@@ -177,6 +179,7 @@
         <th>Tiến độ</th><th class="n">Hỏng</th><th></th>
       </tr></thead>
       <tbody id="tb"></tbody>
+      <tfoot id="tf"></tfoot>
     </table>
     <div class="empty" id="empty" style="display:none">Chưa có dữ liệu.</div>
   </div>
@@ -299,6 +302,7 @@
   <datalist id="dlOpts"></datalist>
   <div class="row" style="justify-content:space-between">
     <button type="button" id="enAdd">+ Thêm dòng</button>
+    <b id="enTotal" style="font-size:13px"></b>
     <span><button type="button" data-close>Hủy</button> <button class="pri" type="submit" id="enSave">Lưu tất cả</button></span>
   </div>
 </form></dialog>
@@ -323,6 +327,9 @@
 <script>
 // >>> DÁN LINK WEB APP (kết thúc bằng /exec) VÀO ĐÂY <<<
 const API_URL = 'https://script.google.com/macros/s/AKfycbzqNiAPcr_Wd7MOEZWuDrgcYZXdI-jig5YRMqVsYIAqezhoBD_UpGOJ-fIw4MtNgGRkAw/exec';
+
+// Chỉ hiển thị số liệu từ ngày này (đặt '' để xem toàn bộ). PO có hạn xuất trước ngày này bị ẩn; nhật ký, kế hoạch, biểu đồ chỉ tính từ ngày này.
+const START_DATE = '2026-12-01';
 
 let items = [], logs = [], plans = [], curId = null, mode = 'log', auth = null;
 const $ = id => document.getElementById(id);
@@ -361,7 +368,13 @@ async function call(action, data) {
     : await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action, data, auth }) }); // text/plain, tránh preflight CORS
   const j = await res.json();
   if (!j.ok) { const e = new Error(j.error || 'Lỗi không xác định'); e.code = j.code; throw e; }
-  items = j.items; logs = j.logs; plans = j.plans; render();
+  const inScope = i => { const x = xuatOf(i); return !START_DATE || !x || x >= START_DATE; };
+  items = j.items.filter(inScope);
+  const ok = new Set(items.map(i => i.id)), since = d => !START_DATE || d >= START_DATE;
+  logs = j.logs.filter(l => ok.has(l.poId) && since(l.ngay)); plans = j.plans.filter(p => ok.has(p.poId) && since(p.ngay));
+  const sum = {}; logs.forEach(l => { sum[l.poId] = (sum[l.poId] || 0) + l.sl; });
+  items.forEach(i => { i.truoc = i.daKiem - (sum[i.id] || 0); });   // đã siêu âm trước mốc ngày
+  render();
   return j;
 }
 const run = (action, data, okMsg) => call(action, data).then(() => okMsg && toast(okMsg)).catch(e => {
@@ -445,6 +458,12 @@ function render() {
   $('sLines').textContent = fmt(items.filter(i => leftOf(i) > 0).length);
   $('sLeft').textContent = fmt(items.reduce((a, i) => a + leftOf(i), 0));
   $('sRate').textContent = rate(bad, done);
+  $('sSince').textContent = fmt(logs.reduce((a, l) => a + l.sl, 0));
+  $('sSinceLbl').textContent = START_DATE ? 'Đã siêu âm từ ' + vdate(START_DATE) : 'Đã siêu âm';
+  const T = rows.reduce((a, i) => ({ don: a.don + i.slDon, da: a.da + i.daKiem, left: a.left + leftOf(i), pl: a.pl + (planBy[i.id] || 0), hong: a.hong + i.hong }), { don: 0, da: 0, left: 0, pl: 0, hong: 0 });
+  $('tf').innerHTML = rows.length ? `<tr><td colspan="2">Tổng (${fmt(rows.length)} mã)</td><td class="n">${fmt(T.don)}</td><td class="n">${fmt(T.da)}</td>
+    <td class="n">${fmt(T.left)}</td><td class="n plan">${T.pl ? fmt(T.pl) : '–'}</td><td></td>
+    <td>${T.don ? Math.round(T.da / T.don * 100) : 0}%</td><td class="n">${T.hong ? rate(T.hong, T.da) : '–'}</td><td></td></tr>` : '';
   $('sPlan').textContent = fmt(Object.values(planBy).reduce((a, b) => a + b, 0));
   if (curId && $('dHist').open) renderHist();
   if ($('dDay').open) renderDay();
@@ -489,7 +508,7 @@ $('tiles').onclick = e => {
 
 function renderHist() {
   const it = items.find(x => x.id === curId); if (!it) return;
-  $('tHist').textContent = `Lịch sử – PO ${it.po} / ${it.ma}  ·  tỉ lệ hỏng ${rate(it.hong, it.daKiem)}`;
+  $('tHist').textContent = `Lịch sử – PO ${it.po} / ${it.ma}  ·  tỉ lệ hỏng ${rate(it.hong, it.daKiem)}` + (START_DATE && it.truoc ? `  ·  đã siêu âm trước ${vdate(START_DATE)}: ${fmt(it.truoc)}` : '');
   const all = [
     ...logs.filter(l => l.poId === curId).map(l => ({ ...l, t: 'log' })),
     ...plans.filter(l => l.poId === curId).map(l => ({ ...l, t: 'pl' }))
@@ -538,6 +557,16 @@ const enRow = (it, sl, note, bad) => `<tr><td><input list="dlOpts" class="dl-it"
 
 function fillRows(list) {   // list: [{it, sl, note}]
   $('enBody').innerHTML = list.map(r => enRow(r.it, r.sl, r.note)).join('') + enRow().repeat(Math.max(5 - list.length, 2));
+  updateEnTotal();
+}
+function updateEnTotal() {
+  let n = 0, q = 0, b = 0;
+  for (const tr of $('enBody').rows) {
+    const v = Number(tr.querySelector('.dl-qty').value) || 0;
+    if (v > 0) { n++; q += v; b += Number(tr.querySelector('.dl-bad').value) || 0; }
+  }
+  $('enTotal').textContent = mode === 'log'
+    ? `Tổng: ${n} dòng · đã siêu âm ${fmt(q)} · hỏng ${fmt(b)} (${rate(b, q)})` : `Tổng: ${n} dòng · dự kiến ${fmt(q)}`;
 }
 function planRows(date) {
   return plans.filter(p => p.ngay === date).map(p => ({ it: items.find(i => i.id === p.poId), sl: p.sl, note: p.ghiChu })).filter(r => r.it);
@@ -571,11 +600,12 @@ $('enFill').onclick = () => {
 };
 $('enAdd').onclick = () => $('enBody').insertAdjacentHTML('beforeend', enRow());
 $('enBody').oninput = e => {
+  updateEnTotal();
   if (!e.target.classList.contains('dl-it')) return;
   const it = byLabel(e.target.value);
   e.target.closest('tr').querySelector('.dl-info').textContent = it ? infoOf(it) : '';
 };
-$('enBody').onclick = e => { const b = e.target.closest('.dl-rm'); if (b) b.closest('tr').remove(); };
+$('enBody').onclick = e => { const b = e.target.closest('.dl-rm'); if (b) { b.closest('tr').remove(); updateEnTotal(); } };
 
 $('fEntry').onsubmit = e => {
   e.preventDefault();
@@ -877,6 +907,7 @@ function barsH(el, rows) {
 
 // ---------- Khởi động ----------
 $('planDate').value = tomorrowStr();
+if (START_DATE) document.querySelector('header h1 small').textContent += ' · số liệu từ ' + vdate(START_DATE);
 applyRole();
 if (!API_URL) { $('cfg').style.display = 'block'; }
 else {
