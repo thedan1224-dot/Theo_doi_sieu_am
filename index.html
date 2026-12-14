@@ -122,6 +122,17 @@
   .tile .tf .pl { color:var(--plan); font-weight:600; }
   .keys { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--mut); margin:0 0 12px; }
   .keys i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .rp table { min-width:0; }
+  .rp h2 { margin:0 0 2px; font-size:17px; }
+  .rp h3 { margin:18px 0 8px; font-size:14px; }
+  .rp .sub { margin:0 0 12px; font-size:12px; color:var(--mut); }
+  .rp td.note { white-space:normal; color:var(--mut); font-size:12px; max-width:260px; }
+  @media print {
+    header, .tabs, .rp-bar, #toast, #cfg { display:none !important; }
+    body { background:#fff; } main { padding:0; max-width:none; }
+    .rp .cards .card { border:1px solid #999; } .rp .tbl { border:1px solid #999; overflow:visible; }
+    .rp th, .rp td { padding:5px 8px; font-size:12px; } .rp tr { break-inside:avoid; }
+  }
   #toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:#1b2430; color:#fff; padding:9px 16px; border-radius:8px; display:none; z-index:10; max-width:92vw; }
   #toast.err { background:var(--bad); }
   #cfg { background:#fff7e6; border:1px solid #f5d28a; padding:10px 14px; border-radius:8px; margin-bottom:14px; display:none; }
@@ -143,6 +154,7 @@
   <div class="tabs">
     <button class="tab on" data-tab="table">Đang kiểm tra</button>
     <button class="tab" data-tab="plan">Sơ đồ còn lại</button>
+    <button class="tab" data-tab="report">Báo cáo ngày</button>
     <button class="tab" data-tab="chart">Biểu đồ</button>
   </div>
   <div id="cfg">Chưa cấu hình địa chỉ Apps Script. Mở file <b>index.html</b>, sửa hằng số <code>API_URL</code> ở đầu phần script bằng link <i>Web app</i> (…/exec) của bạn.</div>
@@ -212,6 +224,37 @@
     <span>Viền đỏ: quá hạn xuất · cam: còn ≤ 3 ngày · tím: đã xếp lịch · xanh lá: xong. Bấm vào ô để xem lịch sử.</span>
   </div>
   <div class="tiles" id="tiles"></div>
+</div>
+
+<div id="viewReport" hidden>
+  <div class="bar rp-bar">
+    <label>Ngày đã siêu âm<input type="date" id="rDone"></label>
+    <label>Ngày dự kiến siêu âm<input type="date" id="rPlan"></label>
+    <button id="rA">Hôm qua → hôm nay</button>
+    <button id="rB">Hôm nay → ngày mai</button>
+    <button id="rCopy">Sao chép để gửi (Zalo)</button>
+    <button class="pri" id="rPrint">In báo cáo</button>
+  </div>
+  <div class="rp">
+    <h2>BÁO CÁO SIÊU ÂM – CÁNH XOẮN WIN WIN</h2>
+    <p class="sub" id="rSub"></p>
+    <div class="cards">
+      <div class="card"><span id="rcL1">Đã siêu âm</span><b id="rc1">0</b></div>
+      <div class="card bad"><span>SL hỏng</span><b id="rc2">0</b></div>
+      <div class="card bad"><span>Tỉ lệ hỏng</span><b id="rc3">–</b></div>
+      <div class="card plan"><span id="rcL4">Dự kiến</span><b id="rc4">0</b></div>
+    </div>
+    <h3 id="rH1">I. Hàng đã siêu âm</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>STT</th><th>PO</th><th>Mã sản phẩm</th><th class="n">SL đã siêu âm</th><th class="n">SL hỏng</th><th class="n">Tỉ lệ hỏng</th><th class="n">Còn lại (hiện tại)</th><th>Ghi chú</th></tr></thead>
+      <tbody id="rTb1"></tbody><tfoot id="rTf1"></tfoot>
+    </table></div>
+    <h3 id="rH2">II. Hàng dự kiến siêu âm</h3>
+    <div class="tbl"><table>
+      <thead><tr><th>STT</th><th>PO</th><th>Mã sản phẩm</th><th class="n">SL dự kiến</th><th class="n">Còn lại (hiện tại)</th><th>Hạn xuất</th><th>Ghi chú</th></tr></thead>
+      <tbody id="rTb2"></tbody><tfoot id="rTf2"></tfoot>
+    </table></div>
+  </div>
 </div>
 
 <div id="viewChart" class="chartwrap" hidden>
@@ -476,6 +519,7 @@ function render() {
   if (curId && $('dHist').open) renderHist();
   if ($('dDay').open) renderDay();
   if (!$('viewPlan').hidden) renderPlanView();
+  if (!$('viewReport').hidden) renderReport();
   if (!$('viewChart').hidden) renderCharts();
 }
 
@@ -688,8 +732,9 @@ $('btnCsv').onclick = () => {
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 function showTab(name) {
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.dataset.tab === name));
-  $('viewTable').hidden = name !== 'table'; $('viewPlan').hidden = name !== 'plan'; $('viewChart').hidden = name !== 'chart';
+  $('viewTable').hidden = name !== 'table'; $('viewPlan').hidden = name !== 'plan'; $('viewChart').hidden = name !== 'chart'; $('viewReport').hidden = name !== 'report';
   if (name === 'plan') renderPlanView();
+  if (name === 'report') renderReport();
   if (name === 'chart') {
     if (!$('cFrom').value) setPreset('30');
     renderCharts();
@@ -913,8 +958,70 @@ function barsH(el, rows) {
   });
 }
 
+// ---------- Báo cáo ngày ----------
+let rep = { done: [], plan: [] };
+const yesterdayStr = () => ymd(new Date(Date.now() - 864e5));
+function aggDay(arr, d) {
+  const m = {};
+  arr.filter(x => x.ngay === d).forEach(x => {
+    const o = m[x.poId] || (m[x.poId] = { id: x.poId, po: x.po, ma: x.ma, sl: 0, hong: 0, notes: [] });
+    o.sl += x.sl; o.hong += x.hong || 0;
+    if (x.ghiChu && !o.notes.includes(x.ghiChu)) o.notes.push(x.ghiChu);
+  });
+  return Object.values(m).sort((a, b) => a.po.localeCompare(b.po, 'vi', { numeric: true }) || a.ma.localeCompare(b.ma, 'vi', { numeric: true }));
+}
+function renderReport() {
+  const d1 = $('rDone').value, d2 = $('rPlan').value, byId = {};
+  items.forEach(i => { byId[i.id] = i; });
+  rep.done = aggDay(logs, d1); rep.plan = aggDay(plans, d2);
+  const S = rep.done.reduce((a, r) => a + r.sl, 0), B = rep.done.reduce((a, r) => a + r.hong, 0), P = rep.plan.reduce((a, r) => a + r.sl, 0);
+  $('rSub').textContent = `Đã siêu âm ngày ${vdate(d1)} · Dự kiến siêu âm ngày ${vdate(d2)} · Lập lúc ${new Date().toLocaleString('vi-VN')}`;
+  $('rcL1').textContent = 'Đã siêu âm ' + vdate(d1); $('rc1').textContent = fmt(S);
+  $('rc2').textContent = fmt(B); $('rc3').textContent = rate(B, S);
+  $('rcL4').textContent = 'Dự kiến ' + vdate(d2); $('rc4').textContent = fmt(P);
+  $('rH1').textContent = 'I. Hàng đã siêu âm ngày ' + vdate(d1);
+  $('rH2').textContent = 'II. Hàng dự kiến siêu âm ngày ' + vdate(d2);
+  const left = r => byId[r.id] ? leftOf(byId[r.id]) : 0;
+  $('rTb1').innerHTML = rep.done.length ? rep.done.map((r, k) => `<tr><td>${k + 1}</td><td><b>${esc(r.po)}</b></td><td>${esc(r.ma)}</td>
+    <td class="n"><b>${fmt(r.sl)}</b></td><td class="n ${r.hong ? 'bad' : ''}">${fmt(r.hong)}</td><td class="n">${rate(r.hong, r.sl)}</td>
+    <td class="n">${fmt(left(r))}</td><td class="note">${esc(r.notes.join('; '))}</td></tr>`).join('')
+    : '<tr><td colspan="8" class="empty">Không có hàng nào được ghi nhận siêu âm trong ngày này</td></tr>';
+  $('rTf1').innerHTML = rep.done.length ? `<tr><td colspan="3">Tổng (${rep.done.length} mã)</td><td class="n">${fmt(S)}</td><td class="n">${fmt(B)}</td><td class="n">${rate(B, S)}</td><td></td><td></td></tr>` : '';
+  $('rTb2').innerHTML = rep.plan.length ? rep.plan.map((r, k) => `<tr><td>${k + 1}</td><td><b>${esc(r.po)}</b></td><td>${esc(r.ma)}</td>
+    <td class="n plan">${fmt(r.sl)}</td><td class="n">${fmt(left(r))}</td><td>${byId[r.id] ? chipOf(dueInfo(byId[r.id])) : ''}</td>
+    <td class="note">${esc(r.notes.join('; '))}</td></tr>`).join('')
+    : '<tr><td colspan="7" class="empty">Chưa có kế hoạch cho ngày này</td></tr>';
+  $('rTf2').innerHTML = rep.plan.length ? `<tr><td colspan="3">Tổng (${rep.plan.length} mã)</td><td class="n plan">${fmt(P)}</td><td></td><td></td><td></td></tr>` : '';
+}
+function reportText() {
+  const d1 = $('rDone').value, d2 = $('rPlan').value;
+  const S = rep.done.reduce((a, r) => a + r.sl, 0), B = rep.done.reduce((a, r) => a + r.hong, 0), P = rep.plan.reduce((a, r) => a + r.sl, 0);
+  const L = ['BÁO CÁO SIÊU ÂM – CÁNH XOẮN WIN WIN', '', 'I. ĐÃ SIÊU ÂM NGÀY ' + vdate(d1)];
+  if (!rep.done.length) L.push('(không có)');
+  rep.done.forEach((r, k) => L.push(`${k + 1}. ${r.po} – ${r.ma}: ${fmt(r.sl)}${r.hong ? ` (hỏng ${fmt(r.hong)})` : ''}`));
+  L.push(`Tổng: ${fmt(S)} cái · hỏng ${fmt(B)} (${rate(B, S)})`, '', 'II. DỰ KIẾN SIÊU ÂM NGÀY ' + vdate(d2));
+  if (!rep.plan.length) L.push('(chưa có kế hoạch)');
+  rep.plan.forEach((r, k) => L.push(`${k + 1}. ${r.po} – ${r.ma}: ${fmt(r.sl)}`));
+  L.push(`Tổng: ${fmt(P)} cái`);
+  return L.join('\n');
+}
+['rDone', 'rPlan'].forEach(id => $(id).onchange = renderReport);
+$('rA').onclick = () => { $('rDone').value = yesterdayStr(); $('rPlan').value = todayStr(); renderReport(); };
+$('rB').onclick = () => { $('rDone').value = todayStr(); $('rPlan').value = tomorrowStr(); renderReport(); };
+$('rPrint').onclick = () => window.print();
+$('rCopy').onclick = async () => {
+  const t = reportText();
+  try { await navigator.clipboard.writeText(t); toast('Đã sao chép báo cáo, dán vào Zalo hoặc tin nhắn'); }
+  catch (e) {
+    const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); toast('Đã sao chép báo cáo, dán vào Zalo hoặc tin nhắn'); } catch (e2) { toast('Không sao chép được, hãy bôi đen bảng và sao chép tay', true); }
+    ta.remove();
+  }
+};
+
 // ---------- Khởi động ----------
 $('planDate').value = tomorrowStr();
+$('rDone').value = yesterdayStr(); $('rPlan').value = todayStr();
 if (START_DATE) document.querySelector('header h1 small').textContent += ' · số liệu từ ' + vdate(START_DATE) + ' (SL đơn = phần còn phải siêu âm từ ngày này)';
 applyRole();
 if (!API_URL) { $('cfg').style.display = 'block'; }
