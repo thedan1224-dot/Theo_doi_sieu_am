@@ -128,6 +128,13 @@
   .tile .tf .pl { color:var(--plan); font-weight:600; }
   .keys { display:flex; gap:16px; flex-wrap:wrap; font-size:12px; color:var(--mut); margin:0 0 12px; }
   .keys i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  .sug { border:1px solid #f3d9a6; background:#fffaf0; border-radius:10px; padding:8px 10px; }
+  .sug .sh { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12px; font-weight:600; color:var(--warn); margin-bottom:6px; }
+  .sug .sl { display:flex; flex-wrap:wrap; gap:6px; max-height:110px; overflow:auto; }
+  .sug button.chip { text-align:left; font-size:12px; padding:5px 9px; line-height:1.3; border-color:#f0cf94; background:#fff; }
+  .sug button.chip:hover { background:#fff1d6; }
+  .sug button.chip.over { border-color:#f0a9a1; } .sug button.chip.over b { color:var(--bad); }
+  .sug button.chip small { display:block; color:var(--mut); }
   .rp table { min-width:0; }
   .rp h2 { margin:0 0 2px; font-size:17px; }
   .rp h3 { margin:18px 0 8px; font-size:14px; }
@@ -462,6 +469,7 @@
     <label style="width:200px"><span id="enDateLbl"></span><input id="enDate" type="date" required></label>
     <button type="button" id="enFill">Lấy từ kế hoạch ngày này</button>
   </div>
+  <div id="enSug" class="sug" hidden></div>
   <div class="hist" style="max-height:48vh"><table style="min-width:780px">
     <thead><tr><th style="width:30%">PO / Mã sản phẩm</th><th>Tình trạng</th><th style="width:115px" id="enQtyHead">SL</th><th style="width:100px" class="c-bad">SL hỏng</th><th>Ghi chú</th><th></th></tr></thead>
     <tbody id="enBody"></tbody>
@@ -784,6 +792,38 @@ function fillRows(list) {   // list: [{it, sl, note}]
   $('enBody').innerHTML = list.map(r => enRow(r.it, r.sl, r.note)).join('') + enRow().repeat(Math.max(5 - list.length, 2));
   updateEnTotal();
 }
+// ----- Gợi ý đơn sắp đến hạn (chỉ khi lập kế hoạch) -----
+const SUG_DAYS = 7;
+function sugQty(i, diff) { const left = leftOf(i); return diff <= 0 ? left : Math.min(left, Math.ceil(left / diff)); }
+function renderSug() {
+  const box = $('enSug');
+  if (mode !== 'plan') { box.hidden = true; box.innerHTML = ''; return; }
+  const used = new Set([...$('enBody').rows].map(tr => byLabel(tr.querySelector('.dl-it').value)).filter(Boolean).map(i => i.id));
+  const list = items.filter(i => leftOf(i) > 0 && !used.has(i.id)).map(i => ({ i, du: dueInfo(i) }))
+    .filter(x => x.du.diff !== null && x.du.diff <= SUG_DAYS).sort((a, b) => a.du.diff - b.du.diff || byDue(a.i, b.i));
+  if (!list.length) { box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  box.innerHTML = `<div class="sh"><span>Gợi ý: ${list.length} mã sắp đến hạn xuất (trong ${SUG_DAYS} ngày) chưa có trong kế hoạch</span><button type="button" class="sm" id="sugAll">Thêm tất cả</button></div>
+    <div class="sl">${list.map(x => `<button type="button" class="chip ${x.du.cls === 'over' ? 'over' : ''}" data-sug="${esc(x.i.id)}">
+      <b>${esc(x.i.po)}</b> · ${esc(x.i.ma)}<small>còn ${fmt(leftOf(x.i))} · hạn ${esc(x.du.txt)} · gợi ý ${fmt(sugQty(x.i, x.du.diff))}</small></button>`).join('')}</div>`;
+}
+function addSugRow(id) {
+  const it = items.find(i => i.id === id); if (!it) return;
+  const q = sugQty(it, dueInfo(it).diff);
+  let tr = [...$('enBody').rows].find(r => !r.querySelector('.dl-it').value.trim());
+  if (!tr) { $('enBody').insertAdjacentHTML('beforeend', enRow()); tr = $('enBody').rows[$('enBody').rows.length - 1]; }
+  tr.querySelector('.dl-it').value = labelOf(it); tr.querySelector('.dl-info').textContent = infoOf(it); tr.querySelector('.dl-qty').value = q || '';
+}
+$('enSug').onclick = e => {
+  if (e.target.closest('#sugAll')) {
+    [...$('enSug').querySelectorAll('[data-sug]')].forEach(b => addSugRow(b.dataset.sug));
+    updateEnTotal(); return toast('Đã thêm các mã gợi ý, hãy chỉnh số lượng cho phù hợp');
+  }
+  const b = e.target.closest('[data-sug]'); if (!b) return;
+  addSugRow(b.dataset.sug); updateEnTotal();
+  const tr = [...$('enBody').rows].find(r => byLabel(r.querySelector('.dl-it').value)?.id === b.dataset.sug);
+  if (tr) tr.querySelector('.dl-qty').focus();
+};
 function updateEnTotal() {
   let n = 0, q = 0, b = 0;
   for (const tr of $('enBody').rows) {
@@ -792,6 +832,7 @@ function updateEnTotal() {
   }
   $('enTotal').textContent = mode === 'log'
     ? `Tổng: ${n} dòng · đã siêu âm ${fmt(q)} · hỏng ${fmt(b)} (${rate(b, q)})` : `Tổng: ${n} dòng · dự kiến ${fmt(q)}`;
+  renderSug();
 }
 function planRows(date) {
   return plans.filter(p => p.ngay === date).map(p => ({ it: items.find(i => i.id === p.poId), sl: p.sl, note: p.ghiChu })).filter(r => r.it);
@@ -804,13 +845,13 @@ function openEntry(m) {
   $('dEntry').classList.toggle('plan', !isLog);
   $('enTitle').textContent = isLog ? 'Nhập kết quả đã siêu âm' : 'Lập kế hoạch dự kiến siêu âm';
   $('enNote').textContent = isLog
-    ? 'Kết quả đã siêu âm của một ngày, gồm nhiều PO và nhiều mã sản phẩm. Nhập SL đã siêu âm và SL hỏng; số liệu được cộng dồn vào lũy kế.'
+    ? 'Mặc định là kết quả của ngày hôm trước (có thể đổi ngày). Gồm nhiều PO và nhiều mã sản phẩm. Nhập SL đã siêu âm và SL hỏng; số liệu được cộng dồn vào lũy kế.'
     : 'Số lượng dự kiến siêu âm trong ngày được chọn (thường là hôm nay). Lưu lại sẽ thay thế toàn bộ kế hoạch đã có của ngày đó.';
   $('enDateLbl').textContent = isLog ? 'Ngày đã siêu âm' : 'Ngày dự kiến siêu âm';
   $('enQtyHead').textContent = isLog ? 'SL đã siêu âm' : 'SL dự kiến';
   $('enFill').style.display = isLog ? '' : 'none';
   $('enSave').textContent = isLog ? 'Lưu kết quả' : 'Lưu kế hoạch';
-  $('enDate').value = isLog ? todayStr() : ($('planDate').value || todayStr());
+  $('enDate').value = isLog ? yesterdayStr() : ($('planDate').value || todayStr());
   // danh sách chọn chỉ gồm PO chưa hoàn thành (PO đã xong tự ẩn)
   $('dlOpts').innerHTML = items.filter(i => leftOf(i) > 0).map(i => `<option value="${esc(labelOf(i))}"></option>`).join('');
   fillRows(isLog ? [] : planRows($('enDate').value));
