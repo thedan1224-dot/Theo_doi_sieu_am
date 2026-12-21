@@ -459,8 +459,10 @@
 <!-- Thêm / sửa PO -->
 <dialog id="dPO"><form method="dialog" id="fPO">
   <h2 id="tPO">Thêm PO</h2>
-  <label>PO<input id="poNo" required autocomplete="off"></label>
-  <label>Mã sản phẩm<input id="poMa" required autocomplete="off"></label>
+  <label>PO<input id="poNo" list="dlPoNo" required autocomplete="off" placeholder="Chọn PO có sẵn hoặc gõ PO mới"></label>
+  <datalist id="dlPoNo"></datalist>
+  <label>Mã sản phẩm (tên dòng SP)<select id="poMaSel" required></select></label>
+  <label id="poMaNewL" hidden>Tên mã sản phẩm mới<input id="poMa" autocomplete="off" placeholder="Gõ tên mã sản phẩm mới"></label>
   <label>Số lượng sản phẩm của đơn hàng (theo PO)<input id="poDon" type="number" min="0" step="1" required></label>
   <label>Ngày xuất hàng (không bắt buộc)<input id="poXuat" type="date"></label>
   <label>Ghi chú<textarea id="poNote" rows="2"></textarea></label>
@@ -535,7 +537,7 @@ const YEAR_START = new Date().getFullYear() + '-01-01';
 const START_DATE = YEAR_START > BASE_START ? YEAR_START : BASE_START;
 const CHART_START = YEAR_START > '2026-12-14' ? YEAR_START : '2026-12-14';   // tab Biểu đồ mặc định xem từ ngày này đến hiện tại (vẫn đổi được sang ngày khác)
 
-let items = [], logs = [], plans = [], curId = null, mode = 'log', auth = null;
+let items = [], logs = [], plans = [], curId = null, mode = 'log', auth = null, allMa = [];
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt = n => Number(n).toLocaleString('vi-VN');
@@ -576,6 +578,7 @@ async function call(action, data) {
   const nd = v => { v = String(v || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v; const t = new Date(v); return isNaN(t) ? v : ymd(t); };
   j.logs.forEach(l => { l.ngay = nd(l.ngay); }); j.plans.forEach(p => { p.ngay = nd(p.ngay); });
   j.items.forEach(i => { if (i.xuat) i.xuat = nd(i.xuat); });
+  allMa = [...new Set(j.items.map(i => i.ma).filter(Boolean))];   // mọi tên dòng SP từng có (kể cả PO đã xong) để chọn khi thêm PO
   const inScope = i => { const x = xuatOf(i); return !x || x >= BASE_START; };
   items = j.items.filter(inScope);
   const ok = new Set(items.map(i => i.id)), since = d => !START_DATE || d >= START_DATE;
@@ -740,7 +743,22 @@ function renderHist() {
 document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('dialog').close());
 
 // ---------- PO ----------
-$('btnAdd').onclick = () => { curId = null; $('tPO').textContent = 'Thêm PO'; $('fPO').reset(); $('dPO').showModal(); $('poNo').focus(); };
+function fillPOLists() {   // gợi ý chọn PO / mã sản phẩm đã có (vẫn gõ được mã mới)
+  const uniq = f => [...new Set(items.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  $('dlPoNo').innerHTML = uniq(i => i.po).map(v => `<option value="${esc(v)}"></option>`).join('');
+  const mas = [...new Set(allMa.concat(items.map(i => i.ma)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
+  $('poMaSel').innerHTML = '<option value="">— Chọn tên dòng SP —</option>' + mas.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + '<option value="__new">➕ Mã mới (gõ tên)</option>';
+}
+function setMa(v) {   // chọn mã có sẵn, hoặc mở ô gõ tay cho mã mới
+  const sel = $('poMaSel'), has = [...sel.options].some(o => o.value === v && v !== '__new');
+  sel.value = !v ? '' : has ? v : '__new';
+  const isNew = sel.value === '__new';
+  $('poMaNewL').hidden = !isNew; $('poMa').required = isNew;
+  $('poMa').value = isNew ? (v === '__new' ? '' : v) : (v || '');
+  if (isNew) $('poMa').focus();
+}
+$('poMaSel').onchange = () => setMa($('poMaSel').value === '__new' ? '__new' : $('poMaSel').value);
+$('btnAdd').onclick = () => { fillPOLists(); curId = null; $('tPO').textContent = 'Thêm PO'; $('fPO').reset(); setMa(''); $('dPO').showModal(); $('poNo').focus(); };
 $('fPO').onsubmit = e => {
   e.preventDefault();
   run('savePO', { id: curId, po: $('poNo').value, ma: $('poMa').value, slDon: $('poDon').value, xuat: $('poXuat').value, ghiChu: $('poNote').value }, 'Đã lưu PO');
@@ -751,7 +769,7 @@ $('tb').onclick = e => {
   const it = items.find(x => x.id === b.dataset.id); if (!it) return;
   curId = it.id;
   if (b.dataset.act === 'edit') {
-    $('tPO').textContent = 'Sửa PO'; $('poNo').value = it.po; $('poMa').value = it.ma; $('poDon').value = it.slDonGoc !== undefined ? it.slDonGoc : it.slDon; $('poXuat').value = xuatOf(it); $('poNote').value = it.ghiChu;
+    fillPOLists(); $('tPO').textContent = 'Sửa PO'; $('poNo').value = it.po; setMa(it.ma); $('poDon').value = it.slDonGoc !== undefined ? it.slDonGoc : it.slDon; $('poXuat').value = xuatOf(it); $('poNote').value = it.ghiChu;
     $('dPO').showModal();
   } else if (b.dataset.act === 'hist') {
     renderHist(); $('dHist').showModal();
