@@ -427,9 +427,15 @@
     <div class="chart" id="ch2"></div>
   </div>
   <div class="panel">
-    <h3>Tỉ lệ hỏng theo mã sản phẩm</h3>
-    <p class="sub">Tối đa 10 mã có tỉ lệ hỏng cao nhất trong kỳ đã chọn (chỉ tính mã đã siêu âm).</p>
+    <h3 id="h3a">Tỉ lệ hỏng theo mã sản phẩm</h3>
+    <p class="sub" id="sub3a"></p>
     <div class="chart" id="ch3"></div>
+  </div>
+  <div class="panel">
+    <h3 style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">Tỉ lệ hỏng theo mã sản phẩm, theo năm
+      <select id="cYear" style="font-size:13px;padding:4px 8px;width:auto"></select></h3>
+    <p class="sub" id="sub3b"></p>
+    <div class="chart" id="ch4"></div>
   </div>
   <details>
     <summary>Xem dạng bảng số liệu</summary>
@@ -523,8 +529,11 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbzqNiAPcr_Wd7MOEZWuDrgcYZXdI-jig5YRMqVsYIAqezhoBD_UpGOJ-fIw4MtNgGRkAw/exec';
 
 // App chỉ dùng số liệu từ ngày này (đặt '' để dùng toàn bộ). PO có hạn xuất trước ngày này bị loại; số đã siêu âm, hỏng, nhật ký, kế hoạch, biểu đồ chỉ tính từ ngày này. Dữ liệu trong Google Sheet không bị xóa.
-const START_DATE = '2026-12-01';
-const CHART_START = '2026-12-14';   // tab Biểu đồ mặc định xem từ ngày này đến hiện tại (vẫn đổi được sang ngày khác)
+// Hết năm tự sang năm mới: từ 01/01 hằng năm, số liệu tính lại từ đầu năm (PO còn dang dở vẫn chuyển sang với số còn lại).
+const BASE_START = '2026-12-01';                       // mốc cố định: PO có hạn xuất trước ngày này (các dòng tháng 8 đã xử lý) luôn bị loại
+const YEAR_START = new Date().getFullYear() + '-01-01';
+const START_DATE = YEAR_START > BASE_START ? YEAR_START : BASE_START;
+const CHART_START = YEAR_START > '2026-12-14' ? YEAR_START : '2026-12-14';   // tab Biểu đồ mặc định xem từ ngày này đến hiện tại (vẫn đổi được sang ngày khác)
 
 let items = [], logs = [], plans = [], curId = null, mode = 'log', auth = null;
 const $ = id => document.getElementById(id);
@@ -567,7 +576,7 @@ async function call(action, data) {
   const nd = v => { v = String(v || ''); if (/^\d{4}-\d{2}-\d{2}$/.test(v)) return v; const t = new Date(v); return isNaN(t) ? v : ymd(t); };
   j.logs.forEach(l => { l.ngay = nd(l.ngay); }); j.plans.forEach(p => { p.ngay = nd(p.ngay); });
   j.items.forEach(i => { if (i.xuat) i.xuat = nd(i.xuat); });
-  const inScope = i => { const x = xuatOf(i); return !START_DATE || !x || x >= START_DATE; };
+  const inScope = i => { const x = xuatOf(i); return !x || x >= BASE_START; };
   items = j.items.filter(inScope);
   const ok = new Set(items.map(i => i.id)), since = d => !START_DATE || d >= START_DATE;
   logs = j.logs.filter(l => ok.has(l.poId) && since(l.ngay)); plans = j.plans.filter(p => ok.has(p.poId) && since(p.ngay));
@@ -581,12 +590,6 @@ async function call(action, data) {
   });
   const hasPlan = new Set(plans.map(p => p.poId));
   items = items.filter(i => i.slDon > 0 || i.daKiem > 0 || hasPlan.has(i.id));   // dòng đã xong hẳn trước mốc ngày thì loại
-  if (!window.__rdInit) {   // lần tải đầu: chọn ngày gần nhất thực sự có dữ liệu
-    window.__rdInit = 1;
-    const t = todayStr(), ld = [...new Set(logs.map(l => l.ngay))].sort(), pd = [...new Set(plans.map(p => p.ngay))].sort();
-    const a = ld.filter(d => d < t).pop(), b = pd.find(d => d >= t);
-    if (a) $('rDone').value = a; if (b) $('rPlan').value = b;
-  }
   render();
   return j;
 }
@@ -996,7 +999,7 @@ function setPreset(p) {
 }
 function clampChart() {}   // không giới hạn: ngày bắt đầu mặc định (CHART_START) chỉ đặt lúc mở tab lần đầu
 document.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { setPreset(b.dataset.pre); renderCharts(); });
-['cGran', 'cFrom', 'cTo', 'cPO', 'cMa', 'cPlan'].forEach(id => $(id).onchange = () => { clampChart(); renderCharts(); });
+['cGran', 'cFrom', 'cTo', 'cPO', 'cMa', 'cPlan', 'cYear'].forEach(id => $(id).onchange = () => { clampChart(); renderCharts(); });
 window.addEventListener('resize', () => { if (!$('viewChart').hidden) renderCharts(); });
 
 function fillSel(id, values, allLabel) {
@@ -1035,8 +1038,7 @@ function buildData() {
 
   const byMa = {};
   L.forEach(l => { const o = byMa[l.ma] || (byMa[l.ma] = { ma: l.ma, sl: 0, hong: 0 }); o.sl += l.sl; o.hong += l.hong; });
-  const mas = Object.values(byMa).filter(o => o.sl > 0).map(o => ({ ...o, rate: o.hong / o.sl * 100 }))
-    .sort((a, b) => b.rate - a.rate || b.sl - a.sl).slice(0, 10);
+  const mas = [];
   return { g, B, mas, note, showPlan: $('cPlan').checked, from, to };
 }
 
@@ -1058,7 +1060,24 @@ function renderCharts() {
     type: 'line', int: false, fmtY: v => v.toLocaleString('vi-VN') + '%', fmtV: v => v == null ? '–' : (Math.round(v * 10) / 10).toLocaleString('vi-VN') + '%',
     series: [{ name: 'Tỉ lệ hỏng', color: 'var(--s2)', vals: B.map(b => b.sl > 0 ? b.hong / b.sl * 100 : null) }], label: 'Biểu đồ đường tỉ lệ hỏng'
   });
-  barsH($('ch3'), D.mas);
+  // Hai biểu đồ theo mã sản phẩm: (A) từ mốc CHART_START đến nay, (B) theo năm đã chọn. Hiện đủ tất cả các mã, không phụ thuộc ô chọn ngày.
+  const fpo = $('cPO').value, fma = $('cMa').value, today = todayStr();
+  const mk = arr => {
+    const m = {};
+    arr.filter(l => (!fpo || l.po === fpo) && (!fma || l.ma === fma)).forEach(l => { const o = m[l.ma] || (m[l.ma] = { ma: l.ma, sl: 0, hong: 0 }); o.sl += l.sl; o.hong += l.hong; });
+    return Object.values(m).filter(o => o.sl > 0).map(o => ({ ...o, rate: o.hong / o.sl * 100 })).sort((a, b) => b.rate - a.rate || b.sl - a.sl);
+  };
+  const fromA = CHART_START || START_DATE || '0000-00-00';
+  const rowsA = mk(logs.filter(l => l.ngay >= fromA && l.ngay <= today));
+  $('h3a').textContent = 'Tỉ lệ hỏng theo mã sản phẩm, từ ' + vdate(fromA) + ' đến nay';
+  $('sub3a').textContent = `Tất cả ${rowsA.length} mã đã siêu âm từ ${vdate(fromA)} đến ${vdate(today)}, xếp theo tỉ lệ hỏng cao nhất.`;
+  barsH($('ch3'), rowsA);
+  const years = [...new Set(logs.map(l => l.ngay.slice(0, 4)).concat(today.slice(0, 4)))].sort().reverse(), cur = $('cYear').value;
+  $('cYear').innerHTML = years.map(y => `<option value="${y}">Năm ${y}</option>`).join('');
+  $('cYear').value = years.includes(cur) ? cur : today.slice(0, 4);
+  const yr = $('cYear').value, rowsB = mk(logs.filter(l => l.ngay.slice(0, 4) === yr));
+  $('sub3b').textContent = `Tất cả ${rowsB.length} mã đã siêu âm trong năm ${yr}, xếp theo tỉ lệ hỏng cao nhất.`;
+  barsH($('ch4'), rowsB);
   $('cTb').innerHTML = B.map(b => `<tr><td>${esc(fullLabel(b.key, D.g))}</td><td class="n">${fmt(b.sl)}</td><td class="n">${fmt(b.hong)}</td>
     <td class="n">${rate(b.hong, b.sl)}</td><td class="n plan">${D.showPlan ? fmt(b.pl) : '–'}</td></tr>`).join('');
 }
@@ -1151,7 +1170,7 @@ function timeChart(el, D, spec) {
 }
 
 function barsH(el, rows) {
-  if (!rows.length) { el.innerHTML = '<div class="empty">Chưa có dữ liệu siêu âm trong kỳ đã chọn</div>'; return; }
+  if (!rows.length) { el.innerHTML = '<div class="empty">Chưa có dữ liệu siêu âm trong kỳ này</div>'; return; }
   const W = Math.max(el.clientWidth, 320), rh = 30, H = rows.length * rh + 8, lw = Math.min(170, W * 0.35), rp = 64;
   const max = Math.max(...rows.map(r => r.rate)), sc = niceScale(max, false);
   const x = v => lw + v / sc.top * (W - lw - rp);
