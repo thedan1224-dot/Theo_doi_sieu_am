@@ -135,6 +135,9 @@
   .sug button.chip:hover { background:#fff1d6; }
   .sug button.chip.over { border-color:#f0a9a1; } .sug button.chip.over b { color:var(--bad); }
   .sug button.chip small { display:block; color:var(--mut); }
+  .combo { position:absolute; left:0; right:0; top:100%; z-index:20; background:#fff; border:1px solid var(--line); border-radius:10px; box-shadow:0 8px 24px rgba(16,24,40,.14); max-height:220px; overflow:auto; margin-top:2px; }
+  .combo div { padding:9px 12px; cursor:pointer; font-size:14px; font-weight:400; color:var(--ink); border-bottom:1px solid #f1f3f7; }
+  .combo div:last-child { border-bottom:0; } .combo div:hover, .combo div.on { background:#eef4ff; } .combo mark { background:#fff1b8; color:inherit; padding:0; }
   .rp table { min-width:0; }
   .rp h2 { margin:0 0 2px; font-size:17px; }
   .rp h3 { margin:18px 0 8px; font-size:14px; }
@@ -461,12 +464,12 @@
   <h2 id="tPO">Thêm PO</h2>
   <label>PO<input id="poNo" list="dlPoNo" required autocomplete="off" placeholder="Chọn PO có sẵn hoặc gõ PO mới"></label>
   <datalist id="dlPoNo"></datalist>
-  <label>Mã sản phẩm (tên dòng SP)<select id="poMaSel" required></select></label>
-  <label id="poMaNewL" hidden>Tên mã sản phẩm mới<input id="poMa" autocomplete="off" placeholder="Gõ tên mã sản phẩm mới"></label>
+  <p class="note" id="poHint" hidden style="margin:0;color:var(--ok)"></p>
+  <label style="position:relative">Mã sản phẩm (tên dòng SP)<input id="poMa" required autocomplete="off" placeholder="Gõ để xem gợi ý, hoặc gõ mã mới"><div id="maSug" class="combo" hidden></div></label>
   <label>Số lượng sản phẩm của đơn hàng (theo PO)<input id="poDon" type="number" min="0" step="1" required></label>
   <label>Ngày xuất hàng (không bắt buộc)<input id="poXuat" type="date"></label>
   <label>Ghi chú<textarea id="poNote" rows="2"></textarea></label>
-  <div class="row"><button type="button" data-close>Hủy</button><button class="pri" type="submit">Lưu</button></div>
+  <div class="row"><button type="button" data-close>Hủy</button><button type="button" id="poSaveMore">Lưu & thêm mã khác trong PO này</button><button class="pri" type="submit">Lưu</button></div>
 </form></dialog>
 
 <!-- Nhập kết quả đã siêu âm / Lập kế hoạch dự kiến (dùng chung) -->
@@ -746,30 +749,65 @@ document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.close
 function fillPOLists() {   // gợi ý chọn PO / mã sản phẩm đã có (vẫn gõ được mã mới)
   const uniq = f => [...new Set(items.map(f).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
   $('dlPoNo').innerHTML = uniq(i => i.po).map(v => `<option value="${esc(v)}"></option>`).join('');
-  const mas = [...new Set(allMa.concat(items.map(i => i.ma)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'vi', { numeric: true }));
-  $('poMaSel').innerHTML = '<option value="">— Chọn tên dòng SP —</option>' + mas.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join('') + '<option value="__new">➕ Mã mới (gõ tên)</option>';
 }
-function setMa(v) {   // chọn mã có sẵn, hoặc mở ô gõ tay cho mã mới
-  const sel = $('poMaSel'), has = [...sel.options].some(o => o.value === v && v !== '__new');
-  sel.value = !v ? '' : has ? v : '__new';
-  const isNew = sel.value === '__new';
-  $('poMaNewL').hidden = !isNew; $('poMa').required = isNew;
-  $('poMa').value = isNew ? (v === '__new' ? '' : v) : (v || '');
-  if (isNew) $('poMa').focus();
+// ----- Ô gõ mã sản phẩm có gợi ý -----
+let poDirty = { xuat: false, note: false };
+const maList = () => [...new Set(allMa.concat(items.map(i => i.ma)).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'vi', { numeric: true }));
+function showMaSug() {
+  const q = $('poMa').value.trim().toLowerCase(), toks = q.split(/\s+/).filter(Boolean), box = $('maSug');
+  const list = maList().filter(m => { const s = m.toLowerCase(); return toks.every(t => s.includes(t)); });
+  if (!list.length || (list.length === 1 && list[0].toLowerCase() === q)) { box.hidden = true; return; }
+  box.innerHTML = list.map(m => `<div data-m="${esc(m)}">${esc(m)}</div>`).join(''); box.hidden = false;
 }
-$('poMaSel').onchange = () => setMa($('poMaSel').value === '__new' ? '__new' : $('poMaSel').value);
-$('btnAdd').onclick = () => { fillPOLists(); curId = null; $('tPO').textContent = 'Thêm PO'; $('fPO').reset(); setMa(''); $('dPO').showModal(); $('poNo').focus(); };
+$('poMa').addEventListener('input', showMaSug);
+$('poMa').addEventListener('focus', showMaSug);
+$('poMa').addEventListener('blur', () => setTimeout(() => { $('maSug').hidden = true; }, 150));
+$('poMa').addEventListener('keydown', e => {
+  const box = $('maSug'); if (box.hidden) return;
+  const els = [...box.children]; let k = els.findIndex(x => x.classList.contains('on'));
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault(); els[k]?.classList.remove('on'); k = e.key === 'ArrowDown' ? Math.min(k + 1, els.length - 1) : Math.max(k - 1, 0);
+    els[k].classList.add('on'); els[k].scrollIntoView({ block: 'nearest' });
+  } else if (e.key === 'Enter' && k >= 0) { e.preventDefault(); $('poMa').value = els[k].dataset.m; box.hidden = true; $('poDon').focus(); }
+  else if (e.key === 'Escape') { box.hidden = true; }
+});
+$('maSug').addEventListener('mousedown', e => {
+  const d = e.target.closest('[data-m]'); if (!d) return;
+  e.preventDefault(); $('poMa').value = d.dataset.m; $('maSug').hidden = true; $('poDon').focus();
+});
+// ----- Cùng PO: tự lấy ngày xuất hàng và ghi chú của PO đó -----
+function fillFromPO() {
+  if (curId) return;
+  const po = $('poNo').value.trim().toLowerCase(), hint = $('poHint');
+  const same = po ? items.filter(i => i.po.trim().toLowerCase() === po) : [];
+  if (!same.length) { hint.hidden = true; return; }
+  const src = same.find(i => xuatOf(i)) || same[0];
+  if (!poDirty.xuat) $('poXuat').value = xuatOf(src);
+  if (!poDirty.note) $('poNote').value = src.ghiChu || '';
+  hint.hidden = false; hint.textContent = `PO này đã có ${same.length} mã. Đã lấy sẵn ngày xuất hàng và ghi chú, bạn chỉ cần nhập mã sản phẩm và số lượng.`;
+}
+$('poNo').addEventListener('input', fillFromPO);
+$('poNo').addEventListener('change', fillFromPO);
+$('poXuat').addEventListener('input', () => { poDirty.xuat = true; });
+$('poNote').addEventListener('input', () => { poDirty.note = true; });
+$('btnAdd').onclick = () => { fillPOLists(); curId = null; poDirty = { xuat: false, note: false }; $('poHint').hidden = true; $('poSaveMore').hidden = false; $('tPO').textContent = 'Thêm PO'; $('fPO').reset(); $('dPO').showModal(); $('poNo').focus(); };
 $('fPO').onsubmit = e => {
   e.preventDefault();
   run('savePO', { id: curId, po: $('poNo').value, ma: $('poMa').value, slDon: $('poDon').value, xuat: $('poXuat').value, ghiChu: $('poNote').value }, 'Đã lưu PO');
   $('dPO').close();
+};
+$('poSaveMore').onclick = () => {   // lưu dòng này, giữ lại PO + ngày xuất + ghi chú để nhập tiếp mã khác
+  if (!$('fPO').reportValidity()) return;
+  call('savePO', { id: null, po: $('poNo').value, ma: $('poMa').value, slDon: $('poDon').value, xuat: $('poXuat').value, ghiChu: $('poNote').value })
+    .then(() => { toast('Đã lưu ' + $('poNo').value + ' / ' + $('poMa').value + ', nhập tiếp mã khác'); $('poMa').value = ''; $('poDon').value = ''; fillPOLists(); fillFromPO(); $('poMa').focus(); })
+    .catch(e => { if (e.code === 'AUTH') logout(true); toast(e.message, true); });
 };
 $('tb').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   const it = items.find(x => x.id === b.dataset.id); if (!it) return;
   curId = it.id;
   if (b.dataset.act === 'edit') {
-    fillPOLists(); $('tPO').textContent = 'Sửa PO'; $('poNo').value = it.po; setMa(it.ma); $('poDon').value = it.slDonGoc !== undefined ? it.slDonGoc : it.slDon; $('poXuat').value = xuatOf(it); $('poNote').value = it.ghiChu;
+    fillPOLists(); $('poHint').hidden = true; $('poSaveMore').hidden = true; $('tPO').textContent = 'Sửa PO'; $('poNo').value = it.po; $('poMa').value = it.ma; $('poDon').value = it.slDonGoc !== undefined ? it.slDonGoc : it.slDon; $('poXuat').value = xuatOf(it); $('poNote').value = it.ghiChu;
     $('dPO').showModal();
   } else if (b.dataset.act === 'hist') {
     renderHist(); $('dHist').showModal();
