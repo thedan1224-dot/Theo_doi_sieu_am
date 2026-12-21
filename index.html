@@ -524,6 +524,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbzqNiAPcr_Wd7MOEZWuDrgc
 
 // App chỉ dùng số liệu từ ngày này (đặt '' để dùng toàn bộ). PO có hạn xuất trước ngày này bị loại; số đã siêu âm, hỏng, nhật ký, kế hoạch, biểu đồ chỉ tính từ ngày này. Dữ liệu trong Google Sheet không bị xóa.
 const START_DATE = '2026-12-01';
+const CHART_START = '2026-12-14';   // tab Biểu đồ mặc định xem từ ngày này đến hiện tại (vẫn đổi được sang ngày khác)
 
 let items = [], logs = [], plans = [], curId = null, mode = 'log', auth = null;
 const $ = id => document.getElementById(id);
@@ -951,7 +952,7 @@ function showTab(name) {
   if (name === 'plan') renderPlanView();
   if (name === 'report') renderReport();
   if (name === 'chart') {
-    if (!$('cFrom').value) setPreset('30');
+    if (!$('cFrom').value) { $('cFrom').value = CHART_START || ymd(addDays(new Date(), -29)); $('cTo').value = todayStr(); }
     renderCharts();
   }
 }
@@ -991,9 +992,11 @@ function setPreset(p) {
   } else if (p === 'year') f = new Date(t.getFullYear(), 0, 1);
   else f = addDays(t, -(Number(p) - 1));
   $('cFrom').value = ymd(f); $('cTo').value = todayStr();
+  clampChart();
 }
+function clampChart() {}   // không giới hạn: ngày bắt đầu mặc định (CHART_START) chỉ đặt lúc mở tab lần đầu
 document.querySelectorAll('[data-pre]').forEach(b => b.onclick = () => { setPreset(b.dataset.pre); renderCharts(); });
-['cGran', 'cFrom', 'cTo', 'cPO', 'cMa', 'cPlan'].forEach(id => $(id).onchange = renderCharts);
+['cGran', 'cFrom', 'cTo', 'cPO', 'cMa', 'cPlan'].forEach(id => $(id).onchange = () => { clampChart(); renderCharts(); });
 window.addEventListener('resize', () => { if (!$('viewChart').hidden) renderCharts(); });
 
 function fillSel(id, values, allLabel) {
@@ -1004,6 +1007,7 @@ function fillSel(id, values, allLabel) {
 
 function buildData() {
   let g = $('cGran').value;
+  clampChart();
   const from = $('cFrom').value, to = $('cTo').value;
   fillSel('cPO', [...new Set(items.map(i => i.po))].sort(), 'Tất cả PO');
   fillSel('cMa', [...new Set(items.map(i => i.ma))].sort(), 'Tất cả mã');
